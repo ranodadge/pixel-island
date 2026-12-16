@@ -1,0 +1,26 @@
+{
+  "id": "gallery-neon-arcade",
+  "name": "네온 오락실",
+  "background": "#0A0014",
+  "useGradient": false,
+  "background2": "#1E1E2E",
+  "text": "#F5E9FF",
+  "accent": "#39FF88",
+  "useAlbumColor": false,
+  "border": "#C04BFF",
+  "borderThickness": 1.5,
+  "glow": true,
+  "glowColor": "#C04BFF",
+  "roundness": 0.75,
+  "opacity": 1,
+  "visualizer": "Dots",
+  "particles": "Stars",
+  "particleColor": "#39FF88",
+  "stage": "OnTop",
+  "ball": true,
+  "ballColor": "#39FF88",
+  "characters": [
+    { "kind": "Robot", "color1": "#9AA7FF", "color2": "#E2E6FF", "pixelSize": 2, "speed": 1, "energy": 0.6, "floats": false },
+    { "kind": "Ghost", "color1": "#C04BFF", "color2": "#F0C8FF", "pixelSize": 2, "speed": 0.9, "energy": 0.5, "floats": true }
+  ]
+}

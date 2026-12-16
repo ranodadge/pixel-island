@@ -1,0 +1,20 @@
+[
+    {
+        "file":  "sunset-chicks.json",
+        "name":  "노을 병아리",
+        "author":  "Pixel Island",
+        "description":  "주황빛 노을 위를 병아리 둘이 뛰어다녀요"
+    },
+    {
+        "file":  "deep-sea.json",
+        "name":  "깊은 바다",
+        "author":  "Pixel Island",
+        "description":  "물방울이 떠오르는 남색 섬 안에서 슬라임이 헤엄쳐요"
+    },
+    {
+        "file":  "neon-arcade.json",
+        "name":  "네온 오락실",
+        "author":  "Pixel Island",
+        "description":  "네온 테두리와 공놀이하는 로봇, 오락실 느낌"
+    }
+]

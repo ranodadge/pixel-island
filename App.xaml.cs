@@ -106,6 +106,21 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // 개발·확인용: --lyrics-test "제목" "가수" 초 결과파일 — 가사 찾기만 해 보고 결과를 파일로 남긴다
+        if (e.Args.Length >= 5 && e.Args[0] == "--lyrics-test")
+        {
+            try
+            {
+                var found = Task.Run(() => LyricsService.FindAsync(e.Args[1], e.Args[2], double.Parse(e.Args[3], System.Globalization.CultureInfo.InvariantCulture))).GetAwaiter().GetResult();
+                var report = new List<string> { "candidates: " + string.Join(" | ", LyricsService.Candidates(e.Args[1], e.Args[2]).Select(c => c.title + " / " + c.artist)) };
+                report.Add(found == null ? "no lyrics" : $"{found.Count} lines");
+                if (found != null) report.AddRange(found.Take(6).Select(l => $"{l.Time:0.00} {l.Text}"));
+                File.WriteAllLines(e.Args[4], report);
+            }
+            catch (Exception ex) { File.WriteAllText(e.Args[4], ex.ToString()); }
+            Shutdown();
+            return;
+        }
         // 개발·확인용: --pretend-version 0.9.0 — 지금 버전을 낮춰 보이게 해서 자동 업데이트 과정을 시험한다
         int pretendAt = Array.IndexOf(e.Args, "--pretend-version");
         if (pretendAt >= 0 && pretendAt + 1 < e.Args.Length && Version.TryParse(e.Args[pretendAt + 1], out var pretend))

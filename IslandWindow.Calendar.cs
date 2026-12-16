@@ -24,6 +24,7 @@ public partial class IslandWindow
         if (statsTimer < 1) return;
         statsTimer = 0;
         SystemStats.Update();
+        CheckCharging();
         UpdateStats();
     }
 
@@ -117,6 +118,7 @@ public partial class IslandWindow
     void OpenCalendar()
     {
         CloseList();
+        CloseTools();
         calendarOpen = true;
         showControl = expanded = true;
         calendarDay = DateTime.Today;

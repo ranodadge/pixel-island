@@ -71,12 +71,62 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- 작은 알약 버튼 (타이머 종류, 시간 고르기) — 배경색은 코드에서 고른 상태에 따라 바꾼다 -->
+        <Style x:Key="ChipBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource TrackBrush}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="3,0,0,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="11" Padding="10,0" Height="24">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 제어 센터의 앱 바로가기 칸 (타이머, 선반, 클립보드, 캘린더) -->
+        <Style x:Key="TileBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource TrackBrush}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="3,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" Height="46">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="b" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid x:Name="Root">
 
         <Grid x:Name="PillHost" HorizontalAlignment="Center" VerticalAlignment="Top"
-              Width="140" Height="34" Margin="0,8,0,0">
+              Width="140" Height="34" Margin="0,8,0,0" AllowDrop="True"
+              DragEnter="Pill_DragEnter" DragOver="Pill_DragOver" DragLeave="Pill_DragLeave" Drop="Pill_Drop">
 
             <Border x:Name="Glow" Opacity="0.6" IsHitTestVisible="False" Visibility="Collapsed">
                 <Border.Effect>
@@ -102,6 +152,13 @@
                                    HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                         <!-- 기본 상태: 시계 + CPU·메모리 사용량 + (노트북이면) 배터리 -->
                         <StackPanel x:Name="IdleRow" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <!-- 타이머가 돌아가는 중이면 남은 시간 -->
+                            <StackPanel x:Name="TimerChip" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,11,0" Visibility="Collapsed">
+                                <TextBlock x:Name="TimerChipGlyph" Text="&#xE916;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                                <TextBlock x:Name="TimerChipText" FontSize="12.5" FontWeight="SemiBold" Margin="4,0,0,0" VerticalAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource AccentBrush}"/>
+                            </StackPanel>
                             <TextBlock x:Name="ClockText" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextBrush}"/>
                             <StackPanel x:Name="StatsPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="11,0,0,0">
@@ -123,6 +180,10 @@
                         </StackPanel>
                         <local:VisualizerView x:Name="CompactVis" Width="24" Height="16"
                                               HorizontalAlignment="Right" Margin="0,0,12,0" Visibility="Collapsed"/>
+                        <!-- 음악이 나올 때 타이머 남은 시간 (비주얼라이저 왼쪽) -->
+                        <TextBlock x:Name="MediaTimerText" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Margin="0,0,44,0" Typography.NumeralAlignment="Tabular" Visibility="Collapsed"
+                                   Foreground="{DynamicResource AccentBrush}"/>
                     </Grid>
 
                     <!-- 펼친 상태: 음악 -->
@@ -130,6 +191,7 @@
                           Opacity="0" Visibility="Collapsed">
                         <Grid Margin="20,18,20,8">
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
@@ -160,7 +222,12 @@
                                 <local:VisualizerView x:Name="BigVis" Grid.Column="2" Width="34" Height="24" VerticalAlignment="Center"/>
                             </Grid>
 
-                            <Grid Grid.Row="1" Margin="0,11,0,0">
+                            <!-- 가사 (찾은 경우에만) -->
+                            <TextBlock x:Name="LyricText" Grid.Row="1" FontSize="13" FontWeight="SemiBold" Margin="0,11,0,0"
+                                       HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+
+                            <Grid Grid.Row="2" Margin="0,11,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
@@ -180,7 +247,7 @@
                                            VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
                             </Grid>
 
-                            <Grid Grid.Row="2">
+                            <Grid Grid.Row="3">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Button Style="{StaticResource IconBtn}" Content="&#xE892;" Click="Prev_Click" ToolTip="이전 곡"/>
                                     <Button x:Name="PlayBtn" Style="{StaticResource IconBtn}" Content="&#xE768;" FontSize="23" Click="Play_Click"/>
@@ -210,9 +277,6 @@
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <Button x:Name="BackToMusicBtn" Style="{StaticResource IconBtn}" Content="&#xE8D6;" FontSize="13"
                                             Width="28" Height="28" Margin="0,0,2,0" Click="BackToMusic_Click" ToolTip="음악으로 돌아가기"/>
-                                    <Button Style="{StaticResource IconBtn}" Content="&#xE787;" FontSize="13"
-                                            Width="28" Height="28" Margin="0,0,2,0" Click="CalendarButton_Click" ToolTip="캘린더"
-                                            AutomationProperties.Name="캘린더 열기"/>
                                     <Button Style="{StaticResource IconBtn}" Content="&#xE790;" FontSize="13"
                                             Width="28" Height="28" Margin="0" Click="Gear_Click" ToolTip="테마 꾸미기"/>
                                 </StackPanel>
@@ -243,6 +307,35 @@
                                     <local:MiniMeter x:Name="BatteryMeter" Height="4" VerticalAlignment="Bottom"/>
                                 </Grid>
                             </Grid>
+
+                            <!-- 앱 바로가기: 타이머 / 파일 선반 / 클립보드 / 캘린더 -->
+                            <UniformGrid Columns="4" Margin="-3,10,-3,0">
+                                <Button x:Name="TimerTile" Style="{StaticResource TileBtn}" Click="TimerTile_Click" AutomationProperties.Name="타이머 열기">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE916;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="TimerTileText" Text="타이머" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"
+                                                   Typography.NumeralAlignment="Tabular"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="ShelfTile" Style="{StaticResource TileBtn}" Click="ShelfTile_Click" AutomationProperties.Name="파일 선반 열기">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE7B8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="ShelfTileText" Text="선반" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="ClipTile" Style="{StaticResource TileBtn}" Click="ClipTile_Click" AutomationProperties.Name="클립보드 기록 열기">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE77F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="ClipTileText" Text="클립보드" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource TileBtn}" Click="CalendarButton_Click" AutomationProperties.Name="캘린더 열기">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE787;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="캘린더" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </UniformGrid>
 
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions>
@@ -436,6 +529,120 @@
                                 <Button Grid.Column="1" Style="{StaticResource PillBtn}" Content="추가" Margin="8,0,0,0" Click="MemoAdd_Click"/>
                             </Grid>
                         </StackPanel>
+                    </StackPanel>
+
+                    <!-- 타이머 · 스톱워치 · 뽀모도로 -->
+                    <StackPanel x:Name="TimerLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="TimerBody" Margin="14,12,14,14">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="ToolBack_Click" ToolTip="제어 센터로 돌아가기" AutomationProperties.Name="타이머 닫기"/>
+                                    <TextBlock x:Name="TimerTitle" Text="타이머" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0"
+                                               VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                </StackPanel>
+                                <StackPanel x:Name="TimerTabs" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Grid Margin="0,8,0,0" Background="Transparent" PreviewMouseWheel="TimerDigits_Wheel">
+                                <TextBlock x:Name="TimerDigits" Text="5:00" FontSize="46" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextBrush}"/>
+                            </Grid>
+                            <TextBlock x:Name="TimerPhase" FontSize="11.5" HorizontalAlignment="Center" Margin="0,0,0,8"
+                                       Foreground="{DynamicResource SubBrush}"/>
+                            <local:MiniMeter x:Name="TimerMeter" Height="5" Margin="10,0,10,12"/>
+                            <WrapPanel x:Name="TimerPresets" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                            <Grid>
+                                <Button x:Name="TimerReset" Style="{StaticResource IconBtn}" Content="&#xE72C;" FontSize="14" Width="34" Height="34"
+                                        HorizontalAlignment="Left" Margin="40,0,0,0" Click="TimerReset_Click" ToolTip="처음으로"
+                                        AutomationProperties.Name="타이머 초기화"/>
+                                <Button x:Name="TimerStart" Style="{StaticResource PillBtn}" Height="34" Width="120" Content="시작"
+                                        HorizontalAlignment="Center" Click="TimerStart_Click"/>
+                                <Button x:Name="TimerSkip" Style="{StaticResource IconBtn}" Content="&#xE893;" FontSize="14" Width="34" Height="34"
+                                        HorizontalAlignment="Right" Margin="0,0,40,0" Click="TimerSkip_Click" ToolTip="다음 단계로"
+                                        AutomationProperties.Name="다음 단계"/>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 파일 선반: 끌어다 놓아 담고, 다른 창으로 끌어가 꺼낸다 -->
+                    <StackPanel x:Name="ShelfLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="ShelfBody" Margin="14,12,14,14">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="ToolBack_Click" ToolTip="제어 센터로 돌아가기" AutomationProperties.Name="선반 닫기"/>
+                                    <TextBlock Text="파일 선반" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock x:Name="ShelfSub" FontSize="11" Margin="9,1,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SubBrush}"/>
+                                </StackPanel>
+                                <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" FontSize="12" Width="28" Height="28" Margin="0"
+                                        HorizontalAlignment="Right" Click="ShelfClear_Click" ToolTip="선반 비우기 (파일은 지우지 않아요)"
+                                        AutomationProperties.Name="선반 비우기"/>
+                            </Grid>
+                            <Grid Margin="0,8,0,0" MinHeight="96">
+                                <Rectangle x:Name="ShelfDash" RadiusX="14" RadiusY="14" StrokeThickness="1.3" StrokeDashArray="4 3"
+                                           Stroke="{DynamicResource FillBrush}"/>
+                                <TextBlock x:Name="ShelfEmpty" Text="여기로 파일을 끌어다 놓으세요" FontSize="12" HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                                <ScrollViewer MaxHeight="196" Margin="6" Focusable="False"
+                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <WrapPanel x:Name="ShelfItems"/>
+                                </ScrollViewer>
+                            </Grid>
+                            <TextBlock FontSize="11" Margin="4,8,4,0" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}"
+                                       Text="파일을 섬으로 끌어오면 담기고, 여기서 다른 창으로 끌어가면 꺼내져요. 누르면 파일이 열려요."/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 클립보드 기록 -->
+                    <StackPanel x:Name="ClipLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="ClipBody" Margin="14,12,14,12">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="ToolBack_Click" ToolTip="제어 센터로 돌아가기" AutomationProperties.Name="클립보드 닫기"/>
+                                    <TextBlock Text="클립보드" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock x:Name="ClipSub" FontSize="11" Margin="9,1,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SubBrush}"/>
+                                </StackPanel>
+                                <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" FontSize="12" Width="28" Height="28" Margin="0"
+                                        HorizontalAlignment="Right" Click="ClipClear_Click" ToolTip="기록 지우기"
+                                        AutomationProperties.Name="클립보드 기록 지우기"/>
+                            </Grid>
+                            <ScrollViewer x:Name="ClipScroll" MaxHeight="264" Margin="0,6,0,0" Focusable="False"
+                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="ClipItems"/>
+                            </ScrollViewer>
+                            <TextBlock x:Name="ClipNote" FontSize="11" Margin="4,8,4,0" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 잠깐 뜨는 상태 알림: 충전, 블루투스 연결, 볼륨·밝기, 마이크·카메라 -->
+                    <Grid x:Name="ToastLayer" Margin="15,0" VerticalAlignment="Center" Opacity="0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ToastGlyph" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock x:Name="ToastTitle" Grid.Column="1" FontSize="12.5" FontWeight="SemiBold" Margin="10,0" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}"/>
+                        <local:MiniMeter x:Name="ToastMeter" Grid.Column="1" Height="5" Margin="12,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ToastValue" Grid.Column="2" FontSize="12" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                   Foreground="{DynamicResource SubBrush}"/>
+                    </Grid>
+
+                    <!-- 마이크(주황)·카메라(초록)를 쓰는 앱이 있으면 접힌 섬 오른쪽에 점이 켜진다 -->
+                    <StackPanel x:Name="PrivacyDots" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Margin="0,0,11,0" IsHitTestVisible="False" Visibility="Collapsed">
+                        <Ellipse x:Name="MicDot" Width="6" Height="6" Fill="#FF9F0A" Margin="0,0,3,0"/>
+                        <Ellipse x:Name="CamDot" Width="6" Height="6" Fill="#30D158"/>
                     </StackPanel>
 
                     <!-- 잠금이 풀렸을 때의 Face ID 풍 연출 -->

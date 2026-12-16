@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -310,6 +311,7 @@ public partial class EditorWindow : Window
             case "Chars": RenderCharacters(); break;
             case "Decor": RenderDecor(); break;
             case "Settings": RenderSettings(); break;
+            case "Gallery": RenderGallery(); break;
             default: RenderLook(); break;
         }
     }
@@ -423,6 +425,21 @@ public partial class EditorWindow : Window
         Hint("접혀 있는 섬에 시계와 함께 보여요(음악이 나올 때는 음악 정보가 대신 나와요). 배터리는 노트북처럼 배터리가 있는 기기에서만 표시돼요. " +
              "펼친 제어 센터에서는 더 자세한 게이지로 볼 수 있어요.");
 
+        Header("섬 기능");
+        CheckRow("충전·블루투스 연결 알림", () => s.DeviceToasts, v => s.DeviceToasts = v);
+        Hint("충전기를 꽂거나 빼면, 블루투스 이어폰·키보드 등이 연결되거나 끊기면 섬이 잠깐 늘어나 알려 줘요.");
+        CheckRow("볼륨·밝기 표시", () => s.VolumeToasts, v => s.VolumeToasts = v);
+        Hint("키보드로 볼륨이나 밝기를 바꾸면 섬에 막대가 나와요. 윈도우 11은 기본 볼륨 팝업을 끌 수 없어서 둘 다 보일 수 있어요.");
+        CheckRow("마이크·카메라 사용 표시", () => s.PrivacyIndicators, v => s.PrivacyIndicators = v);
+        Hint("어떤 앱이 마이크(주황 점)나 카메라(초록 점)를 쓰는 동안 접힌 섬 오른쪽에 점이 켜지고, 쓰기 시작할 때 앱 이름을 알려 줘요.");
+        CheckRow("클립보드 기록", () => s.ClipboardHistory, v => s.ClipboardHistory = v);
+        Hint("복사한 글·이미지·파일을 최근 25개까지 기억해서 제어 센터 → 클립보드에서 다시 복사할 수 있어요. 메모리에만 두고 파일로 저장하지 않으며, " +
+             "비밀번호 관리자처럼 기록하지 말라고 표시한 내용은 건너뛰어요.");
+        CheckRow("가사 보여 주기", () => s.ShowLyrics, v => s.ShowLyrics = v);
+        Hint("재생 중인 곡의 가사를 무료 가사 사이트 lrclib.net에서 찾아 지금 부르는 줄을 보여 줘요. 이때 곡 제목과 가수 이름이 그 사이트로 전송돼요. " +
+             "모든 곡에 가사가 있지는 않아요.");
+        CheckRow("타이머 끝 소리", () => s.TimerSound, v => s.TimerSound = v);
+
         Header("얼굴 인식 잠금 해제 (Face ID)");
         var hello = new TextBlock { Text = "확인 중…", TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
         Row("Windows Hello", hello);
@@ -450,6 +467,105 @@ public partial class EditorWindow : Window
         }));
         buttons.Children.Add(SmallButton("다시 확인", () => _ = notifications.StartAsync()));
         Row("", buttons);
+    }
+
+    // ───────────────────────── 테마 갤러리 ─────────────────────────
+
+    List<ThemeGallery.Entry>? gallery;
+    string galleryStatus = "";
+    bool galleryLoading;
+
+    async Task LoadGalleryAsync()
+    {
+        if (galleryLoading) return;
+        galleryLoading = true;
+        galleryStatus = "불러오는 중…";
+        if (tab == "Gallery") Rebuild(); // 지금 그리는 중일 수 있어서 다음 차례에 다시 그린다
+        try
+        {
+            gallery = await ThemeGallery.FetchAsync();
+            galleryStatus = gallery.Count == 0 ? "아직 갤러리에 테마가 없어요." : "";
+        }
+        catch (Exception ex)
+        {
+            gallery = null;
+            galleryStatus = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }
+                ? "갤러리를 찾을 수 없어요. 아직 GitHub에 갤러리가 올라가지 않았을 수 있어요."
+                : "갤러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.";
+        }
+        finally { galleryLoading = false; }
+        if (tab == "Gallery") Rebuild();
+    }
+
+    void RenderGallery()
+    {
+        Header("테마 갤러리");
+        Hint("다른 사람이 만든 테마를 받아서 바로 쓸 수 있어요. 받은 테마는 왼쪽 목록에 추가되고, 마음대로 고쳐도 돼요.");
+        var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 8) };
+        buttons.Children.Add(SmallButton("새로고침", () => _ = LoadGalleryAsync()));
+        buttons.Children.Add(SmallButton("GitHub에서 보기", () =>
+        {
+            try { Process.Start(new ProcessStartInfo(ThemeGallery.FolderPage) { UseShellExecute = true }); } catch { }
+        }));
+        target.Children.Add(buttons);
+        if (gallery == null && !galleryLoading && galleryStatus.Length == 0) _ = LoadGalleryAsync();
+        if (galleryStatus.Length > 0) target.Children.Add(new TextBlock { Text = galleryStatus, Opacity = 0.7, Margin = new Thickness(0, 4, 0, 8), TextWrapping = TextWrapping.Wrap });
+
+        var list = new WrapPanel();
+        foreach (var e in gallery ?? new())
+        {
+            var p = e.Preview!;
+            var swatch = new Border
+            {
+                Width = 150, Height = 34, CornerRadius = new CornerRadius(17), Margin = new Thickness(0, 0, 0, 10),
+                Background = p.UseGradient
+                    ? new LinearGradientBrush(Util.ParseColor(p.Background, Colors.Black), Util.ParseColor(p.Background2, Colors.Black), 0)
+                    : Util.Brush(p.Background),
+                BorderBrush = Util.Brush(p.Border), BorderThickness = new Thickness(Math.Min(2, p.BorderThickness)),
+            };
+            var inner = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            inner.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = Util.Brush(p.Accent), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
+            inner.Children.Add(new TextBlock { Text = "오후 3:25", FontSize = 12, Foreground = Util.Brush(p.Text) });
+            swatch.Child = inner;
+
+            var card = new StackPanel { Width = 190, Margin = new Thickness(0, 0, 14, 14) };
+            var box = new Border { Background = Util.Brush("#1E1E28"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Child = card };
+            card.Children.Add(swatch);
+            card.Children.Add(new TextBlock { Text = e.Name.Length > 0 ? e.Name : p.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            string meta = (e.Author.Length > 0 ? e.Author + " · " : "") + $"캐릭터 {p.Characters.Count}" + (p.Particles != "None" ? " · 장식" : "");
+            card.Children.Add(new TextBlock { Text = meta, FontSize = 11.5, Opacity = 0.55, Margin = new Thickness(0, 2, 0, 0) });
+            if (e.Description.Length > 0)
+                card.Children.Add(new TextBlock { Text = e.Description, FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), MaxHeight = 50 });
+            var get = SmallButton("받기", () =>
+            {
+                var copy = p.Clone();
+                copy.Name = e.Name.Length > 0 ? e.Name : p.Name;
+                AddTheme(copy);
+            });
+            get.Margin = new Thickness(0, 10, 0, 0);
+            get.HorizontalAlignment = HorizontalAlignment.Left;
+            card.Children.Add(get);
+            list.Children.Add(new Border { Child = box, Margin = new Thickness(0, 0, 12, 12) });
+        }
+        target.Children.Add(list);
+
+        Header("내 테마 공유하기");
+        Hint("지금 고른 테마를 GitHub 이슈로 보내면, 확인한 뒤 갤러리에 올려요. 버튼을 누르면 테마 내용이 클립보드에 복사되고 " +
+             "GitHub 이슈 쓰기 페이지가 열려요. 본문의 json 칸에 붙여 넣고 등록하면 돼요 (GitHub 계정이 필요해요). " +
+             "사진으로 만든 캐릭터는 이 PC의 이미지 파일이라 함께 보낼 수 없어서 빠져요.");
+        var share = new WrapPanel();
+        share.Children.Add(SmallButton($"'{T.Name}' 공유하기", () =>
+        {
+            Flush();
+            var (json, skipped) = ThemeGallery.ShareJson(T);
+            try { Clipboard.SetText(json); }
+            catch { MessageBox.Show(this, "클립보드에 복사하지 못했어요. 잠시 뒤 다시 눌러 주세요.", "테마 공유"); return; }
+            try { Process.Start(new ProcessStartInfo(ThemeGallery.ShareIssueUrl(T.Name)) { UseShellExecute = true }); } catch { }
+            if (skipped > 0)
+                MessageBox.Show(this, $"사진으로 만든 캐릭터 {skipped}개는 빼고 복사했어요.", "테마 공유");
+        }));
+        share.Children.Add(SmallButton("파일로 내보내기", () => Export_Click(this, new RoutedEventArgs())));
+        target.Children.Add(share);
     }
 
     static async Task ShowHelloStatusAsync(TextBlock target)

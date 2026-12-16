@@ -83,6 +83,20 @@ public class AppSettings
     /// (펼치고 접히는 움직임은 어느 쪽이든 항상 부드럽게 그린다)
     /// </summary>
     public string PowerSaving { get; set; } = "Never";
+    /// <summary>충전기 연결, 블루투스 기기 연결/해제를 섬에 잠깐 띄울지.</summary>
+    public bool DeviceToasts { get; set; } = true;
+    /// <summary>키보드 등으로 볼륨·밝기를 바꾸면 섬에 막대를 띄울지.</summary>
+    public bool VolumeToasts { get; set; } = true;
+    /// <summary>마이크·카메라를 쓰는 앱이 있으면 섬에 점과 알림을 띄울지.</summary>
+    public bool PrivacyIndicators { get; set; } = true;
+    /// <summary>복사한 내용을 기억해 두는 클립보드 기록 (메모리에만 두고 파일로 저장하지 않는다).</summary>
+    public bool ClipboardHistory { get; set; } = true;
+    /// <summary>재생 중인 곡의 가사를 찾아 보여 줄지 (곡 제목·가수를 lrclib.net에 물어본다).</summary>
+    public bool ShowLyrics { get; set; } = true;
+    /// <summary>타이머가 끝나면 소리를 낼지.</summary>
+    public bool TimerSound { get; set; } = true;
+    public double FocusMinutes { get; set; } = 25;
+    public double BreakMinutes { get; set; } = 5;
     /// <summary>새 버전이 나오면 알아서 내려받아 설치할지.</summary>
     public bool AutoUpdate { get; set; } = true;
     /// <summary>마지막으로 업데이트를 확인한 때 (하루에 한 번 이상 확인하려고 기억해 둔다).</summary>

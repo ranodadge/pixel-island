@@ -37,6 +37,7 @@ public partial class IslandWindow
     void OpenList(ListPage page)
     {
         CloseCalendar();
+        CloseTools();
         listPage = page;
         showControl = expanded = true;
         HidePassword();

@@ -1,0 +1,26 @@
+{
+  "id": "gallery-sunset-chicks",
+  "name": "노을 병아리",
+  "background": "#2B1020",
+  "useGradient": true,
+  "background2": "#6B2A1E",
+  "text": "#FFF3E6",
+  "accent": "#FFB347",
+  "useAlbumColor": false,
+  "border": "#FFB347",
+  "borderThickness": 0,
+  "glow": true,
+  "glowColor": "#FF8A3D",
+  "roundness": 1,
+  "opacity": 1,
+  "visualizer": "Bars",
+  "particles": "Petals",
+  "particleColor": "#FFC78A",
+  "stage": "OnTop",
+  "ball": false,
+  "ballColor": "#FFB347",
+  "characters": [
+    { "kind": "Chick", "color1": "#FFD84D", "color2": "#FF9F1C", "pixelSize": 2, "speed": 1.1, "energy": 0.7, "floats": false },
+    { "kind": "Chick", "color1": "#FFF1A8", "color2": "#FFB347", "pixelSize": 2, "speed": 0.8, "energy": 0.4, "floats": false }
+  ]
+}

@@ -30,6 +30,11 @@ public sealed class SystemControlService : IDisposable
     long radiosTriedAt = -100000, brightnessSetAt;
 
     public event Action? Changed;
+    /// <summary>키보드 볼륨 키나 다른 앱이 볼륨을 바꿨을 때 (이 앱이 바꾼 건 빼고).</summary>
+    public event Action? VolumeChangedOutside;
+    /// <summary>밝기 키 등으로 화면 밝기가 바뀌었을 때 (이 앱이 바꾼 건 빼고).</summary>
+    public event Action? BrightnessChangedOutside;
+    ManagementEventWatcher? brightnessWatcher;
 
     public bool VolumeAvailable { get; private set; }
     public double Volume { get; private set; }
@@ -62,8 +67,42 @@ public sealed class SystemControlService : IDisposable
             }
         }) { IsBackground = true, Name = "audio-control" };
         thread.Start();
+        new Thread(WatchBrightness) { IsBackground = true, Name = "brightness-watch" }.Start();
     }
 
+    /// <summary>
+    /// 노트북 화면 밝기가 바뀌면 윈도우가 알려 주는 이벤트를 듣는다 (외장 모니터만 있는 PC에선 아무 일도 없다).
+    /// 비동기 콜백 방식은 PC에 따라 막혀 있어서, 전용 스레드에서 다음 이벤트를 기다리는 방식으로 받는다.
+    /// </summary>
+    void WatchBrightness()
+    {
+        try
+        {
+            var w = new ManagementEventWatcher(new ManagementScope(@"root\WMI"), new EventQuery("SELECT * FROM WmiMonitorBrightnessEvent"));
+            w.Options.Timeout = TimeSpan.FromSeconds(30);
+            brightnessWatcher = w;
+            while (!audioQueue.IsAddingCompleted)
+            {
+                ManagementBaseObject e;
+                try { e = w.WaitForNextEvent(); }
+                catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.Timedout) { continue; }
+                int value;
+                using (e)
+                {
+                    try { value = Convert.ToInt32(e["Brightness"]); } catch (Exception ex) { App.Log(ex); continue; }
+                }
+                ui.BeginInvoke(() =>
+                {
+                    bool ours = Environment.TickCount64 - brightnessSetAt < 1500;
+                    BrightnessAvailable = true;
+                    if (!ours) Brightness = value / 100.0;
+                    Changed?.Invoke();
+                    if (!ours) BrightnessChangedOutside?.Invoke();
+                });
+            }
+        }
+        catch (Exception ex) { App.Log(ex); } // 밝기를 조절할 수 없는 PC 등
+    }
     void OnAudioThread(Action work)
     {
         if (!audioQueue.IsAddingCompleted) audioQueue.Add(work);
@@ -102,20 +141,23 @@ public sealed class SystemControlService : IDisposable
         try { d.Dispose(); } catch { }
     }
 
-    void Publish(double volume, bool muted, bool available) => ui.BeginInvoke(() =>
+    void Publish(double volume, bool muted, bool available, bool outside = false) => ui.BeginInvoke(() =>
     {
         // 방금 사용자가 슬라이더로 정한 값은, 늦게 도착한 예전 값으로 덮어쓰지 않는다
+        bool changed = false;
         if (Environment.TickCount64 - volumeSetAt > 500)
         {
+            changed = Math.Abs(Volume - volume) > 0.001 || Muted != muted;
             Volume = volume;
             Muted = muted;
         }
         VolumeAvailable = available;
         Changed?.Invoke();
+        if (outside && changed) VolumeChangedOutside?.Invoke();
     });
 
     // 키보드 볼륨 키나 다른 앱이 바꾼 볼륨도 따라간다 (윈도우가 부르는 스레드에서 들어온다)
-    void OnVolume(AudioVolumeNotificationData data) => Publish(data.MasterVolume, data.Muted, true);
+    void OnVolume(AudioVolumeNotificationData data) => Publish(data.MasterVolume, data.Muted, true, true);
 
     public void SetVolume(double v)
     {
@@ -311,5 +353,9 @@ public sealed class SystemControlService : IDisposable
         Changed?.Invoke();
     }
 
-    public void Dispose() => audioQueue.CompleteAdding();
+    public void Dispose()
+    {
+        audioQueue.CompleteAdding();
+        try { brightnessWatcher?.Dispose(); } catch { }
+    }
 }

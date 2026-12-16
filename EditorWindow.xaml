@@ -36,6 +36,7 @@
                     <RadioButton Style="{StaticResource Chip}" GroupName="tabs" Content="캐릭터" Tag="Chars" Checked="Tab_Checked"/>
                     <RadioButton Style="{StaticResource Chip}" GroupName="tabs" Content="장식" Tag="Decor" Checked="Tab_Checked"/>
                     <RadioButton Style="{StaticResource Chip}" GroupName="tabs" Content="앱 설정" Tag="Settings" Checked="Tab_Checked"/>
+                    <RadioButton Style="{StaticResource Chip}" GroupName="tabs" Content="갤러리" Tag="Gallery" Checked="Tab_Checked"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="펼쳐 보기" Click="Peek_Click"/>

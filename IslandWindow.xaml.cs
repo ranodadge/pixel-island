@@ -13,7 +13,7 @@ namespace DynamicIsland;
 
 public partial class IslandWindow : Window
 {
-    enum Mode { CompactIdle, CompactMedia, Media, Control, List, Calendar, Unlock, Notif }
+    enum Mode { CompactIdle, CompactMedia, Media, Control, List, Calendar, Timer, Shelf, Clip, Toast, Unlock, Notif }
 
     const double UnlockSeconds = 2.4;
 
@@ -40,7 +40,7 @@ public partial class IslandWindow : Window
     double appliedW, appliedH, appliedR, appliedTop;
     int lastMinute = -1;
     TimeSpan lastRenderTime;
-    bool transitioning;
+    bool transitioning, privacyShown = true;
 
     /// <summary>화면(층) 하나가 나타나고 사라지는 진행 상태 — 흐림·크기·투명도를 함께 움직인다.</summary>
     sealed class LayerAnim
@@ -80,6 +80,7 @@ public partial class IslandWindow : Window
         {
             if (current != null) notifLeft = 0;   // 알림은 눌러서 닫기
             else expanded = true;
+            toastLeft = 0;
         };
         // 오른쪽 클릭: 음악이 나오는 중에도 바로 제어 센터로
         PillHost.MouseRightButtonUp += (_, e) =>
@@ -92,7 +93,7 @@ public partial class IslandWindow : Window
         // 섬 위에서 휠을 굴리면 볼륨 조절
         PillHost.MouseWheel += (_, e) =>
         {
-            if (current != null || listPage != ListPage.None || calendarOpen) return;
+            if (current != null || listPage != ListPage.None || calendarOpen || timerOpen || shelfOpen || clipOpen) return;
             system.SetVolume(system.Volume + e.Delta / 120.0 * 0.02);
             showControl = expanded = true;
             UpdateControl();
@@ -120,6 +121,11 @@ public partial class IslandWindow : Window
         // 다른 창을 누르면 비밀번호 입력을 위해 잠깐 받았던 포커스를 돌려준다
         Deactivated += (_, _) => { if (inputMode) SetInputMode(false); };
 
+        PillHost.RenderTransform = shake; // 타이머가 끝나면 섬이 좌우로 흔들린다
+        UpdateShelfTile();
+        StartDeviceEvents();
+        Closed += (_, _) => StopDeviceEvents();
+
         idleTimer.Tick += OnFrame;
         SetLively(true);
         housekeeping.Tick += (_, _) => Housekeeping();
@@ -134,6 +140,7 @@ public partial class IslandWindow : Window
         // 작업 표시줄/Alt+Tab에 안 나오고, 눌러도 지금 쓰던 창의 포커스를 뺏지 않게
         long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
         Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE));
+        StartClipboardWatch();
         Reposition();
     }
 
@@ -149,6 +156,11 @@ public partial class IslandWindow : Window
         bool hide = ThemeStore.Settings.HideOnFullscreen && Native.IsFullscreenAppActive(hwnd);
         if (hide && IsVisible) Hide();
         else if (!hide && !IsVisible) Show();
+        if (privacyShown != ThemeStore.Settings.PrivacyIndicators)
+        {
+            privacyShown = ThemeStore.Settings.PrivacyIndicators;
+            UpdatePrivacyDots();
+        }
         if (!IsVisible) return;
         Reposition();
         Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
@@ -214,7 +226,7 @@ public partial class IslandWindow : Window
         TitleText.Text = media.Title;
         ArtistText.Text = media.Artist;
         ArtistText.Visibility = media.Artist.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        CompactTitle.Text = media.Title;
+        RequestLyrics();
         ArtBrush.ImageSource = media.Art;
         CompactThumbBrush.ImageSource = media.Art;
         CompactThumb.Background = media.Art != null ? CompactThumbBrush : (Brush)Resources["TrackBrush"];
@@ -248,7 +260,7 @@ public partial class IslandWindow : Window
 
     bool HasMedia => media.HasSession && media.Title.Length > 0;
 
-    double ControlHeight => 188 +(system.BrightnessAvailable ? 38 : 0) + (HasMedia ? 44 : 0);
+    double ControlHeight => 244 + (system.BrightnessAvailable ? 38 : 0) + (HasMedia ? 44 : 0); // 앱 바로가기 줄 포함
 
     void OpenControl_Click(object sender, RoutedEventArgs e) => showControl = true;
     void BackToMusic_Click(object sender, RoutedEventArgs e) => showControl = peekControl = false;
@@ -391,7 +403,7 @@ public partial class IslandWindow : Window
         NotifIconBrush.ImageSource = current.Icon;
         string source = current.App.Length > 0 ? current.App : current.Title;
         NotifInitial.Text = current.Icon == null && source.Length > 0 ? source[..1].ToUpperInvariant() : "";
-        notifLeft = Math.Clamp(ThemeStore.Settings.NotificationSeconds, 2, 15);
+        notifLeft = current.Seconds ?? Math.Clamp(ThemeStore.Settings.NotificationSeconds, 2, 15);
         Stage.React("notify");
     }
 
@@ -432,6 +444,7 @@ public partial class IslandWindow : Window
         else dt = now - last;
         dt = Math.Clamp(dt, 0, 0.05);
         last = now;
+        TickTimer(dt); // 섬이 숨어 있어도(전체 화면) 타이머는 끝나야 한다
         if (!IsVisible) return;
 
         var settings = ThemeStore.Settings;
@@ -450,7 +463,7 @@ public partial class IslandWindow : Window
             bool dragging = Mouse.Captured is IslandSlider;
             bool typing = PasswordPanel.Visibility == Visibility.Visible;
             pinIdle = typing ? pinIdle + dt : 0;
-            bool pinned = dragging || listBusy || inputMode || (typing && pinIdle < 60);
+            bool pinned = dragging || listBusy || inputMode || (typing && pinIdle < 60) || DragHovering; // 파일을 끌고 오는 중에도
             if (!pinned && hoverOut > (settings.ExpandOnHover ? 0.3 : 1.0))
             {
                 expanded = false;
@@ -459,6 +472,7 @@ public partial class IslandWindow : Window
                     showControl = false;
                     CloseList();
                     CloseCalendar();
+                    CloseTools();
                 }
             }
         }
@@ -474,6 +488,7 @@ public partial class IslandWindow : Window
                     showControl = false;
                     CloseList();
                     CloseCalendar();
+                    CloseTools();
                 }
             }
         }
@@ -483,6 +498,7 @@ public partial class IslandWindow : Window
             UpdateUnlock();
         }
 
+        if (toastLeft > 0) toastLeft -= dt;
         if (current != null)
         {
             if (!hover) notifLeft -= dt;
@@ -497,7 +513,9 @@ public partial class IslandWindow : Window
 
         Mode m = current != null ? Mode.Notif
             : unlockLeft > 0 ? Mode.Unlock
-            : open ? (!control ? Mode.Media : listPage != ListPage.None ? Mode.List : calendarOpen ? Mode.Calendar : Mode.Control)
+            : open ? (!control ? Mode.Media : listPage != ListPage.None ? Mode.List : calendarOpen ? Mode.Calendar
+                      : timerOpen ? Mode.Timer : shelfOpen ? Mode.Shelf : clipOpen ? Mode.Clip : Mode.Control)
+            : toastLeft > 0 ? Mode.Toast
             : hasMedia ? Mode.CompactMedia : Mode.CompactIdle;
 
         if (m != mode || layoutDirty)
@@ -515,15 +533,22 @@ public partial class IslandWindow : Window
         TickStats(dt);
         if (m == Mode.List) TickList(dt);
         if (m == Mode.Calendar) UpdateCalendarHeight();
+        if (m is Mode.Timer or Mode.Shelf or Mode.Clip) UpdateToolHeights();
+        TickLyrics();
 
         // 기본 상태의 폭은 내용(시계 + 리소스 + 배터리)에 맞춘다. "섬 안" 모드는 캐릭터가 놀 자리를 더 준다.
         double idleContent = IdleRow.DesiredSize.Width;
-        double idleWidth = Math.Clamp(idleContent + 30, 110, 330);
+        double inset = PrivacyInset;
+        double idleWidth = Math.Clamp(idleContent + 30 + inset, 110, 360);
         (double w, double h) = m switch
         {
             Mode.CompactIdle => inside ? (Math.Min(idleWidth + 96, 420), 36.0) : (idleWidth, 34.0),
-            Mode.CompactMedia => inside ? (250.0, 36.0) : (220.0, 36.0),
-            Mode.Media => (380.0, 156.0),
+            Mode.CompactMedia => inside ? (250.0 + inset + MediaTimerWidth, 36.0) : (220.0 + inset + MediaTimerWidth, 36.0),
+            Mode.Media => (380.0, MediaHeight),
+            Mode.Timer => (380.0, timerHeight),
+            Mode.Shelf => (380.0, shelfHeight),
+            Mode.Clip => (380.0, clipHeight),
+            Mode.Toast => (toastWidth, 40.0),
             Mode.Control => (380.0, ControlHeight),
             Mode.List => (380.0, listHeight),
             Mode.Calendar => (380.0, calendarHeight),
@@ -556,6 +581,11 @@ public partial class IslandWindow : Window
         Transition(CalendarLayer, m == Mode.Calendar, dt);
         Transition(UnlockLayer, m == Mode.Unlock, dt);
         Transition(NotifLayer, m == Mode.Notif, dt);
+        Transition(TimerLayer, m == Mode.Timer, dt);
+        Transition(ShelfLayer, m == Mode.Shelf, dt);
+        Transition(ClipLayer, m == Mode.Clip, dt);
+        Transition(ToastLayer, m == Mode.Toast, dt, true);
+        PrivacyDots.Opacity = CompactLayer.Opacity;
 
         // 움직이는 것이 있으면 화면 주사율에 맞춰 그린다. 절약 모드일 때만 접힌 섬의 캐릭터·장식을 느긋하게 그린다.
         bool saving = settings.PowerSaving == "Always" ||
@@ -597,7 +627,7 @@ public partial class IslandWindow : Window
         if (inside)
         {
             Stage.InsetL = hasMedia ? 36 : 10;
-            Stage.InsetR = hasMedia ? 42 : idleContent + 22; // 오른쪽에 붙은 시계·리소스 표시를 피해서
+            Stage.InsetR = (hasMedia ? 42 + MediaTimerWidth : idleContent + 22) + inset; // 오른쪽에 붙은 시계·리소스 표시를 피해서
         }
         else Stage.InsetL = Stage.InsetR = 0;
         Stage.Tick(dt);
@@ -612,7 +642,13 @@ public partial class IslandWindow : Window
         var gone = Visibility.Collapsed;
         IdleRow.Visibility = hasMedia ? gone : show;
         IdleRow.HorizontalAlignment = inside ? HorizontalAlignment.Right : HorizontalAlignment.Center;
-        IdleRow.Margin = inside ? new Thickness(0, 0, 13, 0) : new Thickness(0);
+        double inset = PrivacyInset;
+        IdleRow.Margin = inside ? new Thickness(0, 0, 13 + inset, 0) : new Thickness(0, 0, inset, 0);
+        double timerExtra = MediaTimerWidth;
+        CompactVis.Margin = new Thickness(0, 0, 12 + inset, 0);
+        MediaTimerText.Margin = new Thickness(0, 0, 44 + inset, 0);
+        MediaTimerText.Visibility = hasMedia && timerExtra > 0 ? show : gone;
+        CompactTitle.Margin = new Thickness(38, 0, 44 + inset + timerExtra, 0);
         CompactThumb.Visibility = hasMedia ? show : gone;
         CompactVis.Visibility = hasMedia ? show : gone;
         CompactTitle.Visibility = hasMedia && !inside ? show : gone; // "섬 안" 모드에선 가운데가 캐릭터 자리

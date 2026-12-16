@@ -1,0 +1,25 @@
+{
+  "id": "gallery-deep-sea",
+  "name": "깊은 바다",
+  "background": "#04121F",
+  "useGradient": true,
+  "background2": "#0B3A5B",
+  "text": "#DDF4FF",
+  "accent": "#4FD1FF",
+  "useAlbumColor": true,
+  "border": "#4FD1FF",
+  "borderThickness": 1,
+  "glow": false,
+  "glowColor": "#4FD1FF",
+  "roundness": 1,
+  "opacity": 1,
+  "visualizer": "Wave",
+  "particles": "Bubbles",
+  "particleColor": "#A8E6FF",
+  "stage": "Inside",
+  "ball": false,
+  "ballColor": "#4FD1FF",
+  "characters": [
+    { "kind": "Slime", "color1": "#3FC8B4", "color2": "#A8F0E2", "pixelSize": 2, "speed": 0.7, "energy": 0.35, "floats": false }
+  ]
+}
