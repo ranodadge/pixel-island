@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Management;
 using System.Windows.Threading;
 using NAudio.CoreAudioApi;
@@ -8,6 +9,9 @@ using Windows.Devices.Radios;
 using Windows.Networking.Connectivity;
 
 namespace DynamicIsland;
+
+/// <summary>소리를 내는(또는 낸 적이 있는) 앱 하나. 같은 프로그램의 여러 소리 세션은 하나로 묶는다.</summary>
+public sealed record AppVolume(string Key, string Name, string? ExePath, double Volume, bool Muted, bool Active);
 
 /// <summary>제어 센터가 다루는 것들: 볼륨, Wi-Fi/블루투스 켜고 끄기, 화면 밝기.</summary>
 public sealed class SystemControlService : IDisposable
@@ -211,6 +215,129 @@ public sealed class SystemControlService : IDisposable
     /// <summary>기본 출력 장치가 바뀌었을 수 있을 때 볼륨 대상을 다시 잡는다. 기다리지 않고 바로 돌아온다.</summary>
     public void RefreshVolume() => OnAudioThread(AttachVolume);
 
+    // ───────────────────────── 앱별 볼륨 (오디오 스레드에서만) ─────────────────────────
+
+    readonly Dictionary<string, List<AudioSessionControl>> sessions = new(); // 오디오 스레드 전용
+    readonly Dictionary<string, double> pendingAppVolume = new();
+    readonly object appGate = new();
+
+    /// <summary>지금 출력 장치에 소리 세션을 연 앱 목록. 기다리는 동안 화면은 멈추지 않는다.</summary>
+    public Task<List<AppVolume>> ListAppsAsync()
+    {
+        var tcs = new TaskCompletionSource<List<AppVolume>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        OnAudioThread(() =>
+        {
+            try { tcs.SetResult(ReadSessions()); }
+            catch (Exception ex) { tcs.SetException(ex); }
+        });
+        return tcs.Task;
+    }
+
+    List<AppVolume> ReadSessions()
+    {
+        if (device == null) AttachVolume();
+        foreach (var list in sessions.Values) foreach (var s in list) { try { s.Dispose(); } catch { } }
+        sessions.Clear();
+        var result = new Dictionary<string, (string name, string? exe, double vol, bool muted, bool active)>();
+        if (device == null) return new();
+
+        var manager = device.AudioSessionManager;
+        manager.RefreshSessions();
+        var all = manager.Sessions;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var s = all[i];
+            try
+            {
+                if (s.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateExpired) { s.Dispose(); continue; }
+                string key, name;
+                string? exe = null;
+                if (s.IsSystemSoundsSession) { key = "#system"; name = "시스템 소리"; }
+                else
+                {
+                    (name, exe) = Describe((int)s.GetProcessID);
+                    if (name.Length == 0) { s.Dispose(); continue; }
+                    key = (exe ?? name).ToLowerInvariant();
+                }
+                if (!sessions.TryGetValue(key, out var group)) sessions[key] = group = new();
+                group.Add(s);
+                bool active = s.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive;
+                double vol = s.SimpleAudioVolume.Volume;
+                bool muted = s.SimpleAudioVolume.Mute;
+                if (result.TryGetValue(key, out var prev)) result[key] = (prev.name, prev.exe, Math.Max(prev.vol, vol), prev.muted && muted, prev.active || active);
+                else result[key] = (name, exe, vol, muted, active);
+            }
+            catch { try { s.Dispose(); } catch { } }
+        }
+        return result.Select(kv => new AppVolume(kv.Key, kv.Value.name, kv.Value.exe, kv.Value.vol, kv.Value.muted, kv.Value.active))
+            .OrderByDescending(a => a.Active).ThenBy(a => a.Key == "#system").ThenBy(a => a.Name, StringComparer.CurrentCulture).ToList();
+    }
+
+    static readonly Dictionary<int, (string, string?)> processNames = new();
+
+    /// <summary>프로세스 번호 → (보여 줄 이름, 실행 파일 경로).</summary>
+    static (string name, string? exe) Describe(int pid)
+    {
+        if (processNames.TryGetValue(pid, out var cached)) return cached;
+        string name = "";
+        string? exe = null;
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            name = p.ProcessName;
+            try
+            {
+                exe = p.MainModule?.FileName;
+                var desc = exe != null ? FileVersionInfo.GetVersionInfo(exe).FileDescription?.Trim() : null;
+                if (!string.IsNullOrEmpty(desc) && desc.Length <= 40) name = desc;
+            }
+            catch { } // 관리자 권한 앱 등은 경로를 못 읽는다
+        }
+        catch { }
+        // 크롬·엣지처럼 소리를 따로 내는 도우미 프로세스 이름 정리
+        if (name.Equals("Google Chrome", StringComparison.OrdinalIgnoreCase) || name.Equals("chrome", StringComparison.OrdinalIgnoreCase)) name = "Chrome";
+        if (name.Equals("msedge", StringComparison.OrdinalIgnoreCase)) name = "Microsoft Edge";
+        if (pid == Environment.ProcessId) name = "Dynamic Island (타이머 소리)";
+        processNames[pid] = (name, exe);
+        return (name, exe);
+    }
+
+    public void SetAppVolume(string key, double v)
+    {
+        v = Math.Clamp(v, 0, 1);
+        lock (appGate)
+        {
+            bool queued = pendingAppVolume.ContainsKey(key);
+            pendingAppVolume[key] = v;
+            if (queued) return; // 끄는 동안 쏟아지는 값 중 가장 최근 것만 적용한다
+        }
+        OnAudioThread(() =>
+        {
+            double value;
+            lock (appGate)
+            {
+                value = pendingAppVolume[key];
+                pendingAppVolume.Remove(key);
+            }
+            if (!sessions.TryGetValue(key, out var group)) return;
+            foreach (var s in group)
+            {
+                try
+                {
+                    s.SimpleAudioVolume.Volume = (float)value;
+                    if (value > 0 && s.SimpleAudioVolume.Mute) s.SimpleAudioVolume.Mute = false;
+                }
+                catch { }
+            }
+        });
+    }
+
+    public void SetAppMute(string key, bool mute) => OnAudioThread(() =>
+    {
+        if (!sessions.TryGetValue(key, out var group)) return;
+        foreach (var s in group) { try { s.SimpleAudioVolume.Mute = mute; } catch { } }
+    });
+
     // ───────────────────────── Wi-Fi / 블루투스 ─────────────────────────
 
     async Task LoadRadiosAsync()
@@ -285,7 +412,19 @@ public sealed class SystemControlService : IDisposable
             }
             catch { }
         }
-        return names.Count switch { 0 => "", 1 => names[0], _ => $"{names[0]} 외 {names.Count - 1}대" };
+        // 배터리 잔량을 알려 주는 기기(이어폰·마우스 등)는 이름 옆에 붙인다
+        var batteries = new Dictionary<string, int>();
+        try
+        {
+            foreach (var selector in selectors)
+                foreach (var d in await DeviceInformation.FindAllAsync(selector, new[] { "System.Devices.Aep.ContainerId" }, DeviceInformationKind.AssociationEndpoint))
+                    if (d.Properties.TryGetValue("System.Devices.Aep.ContainerId", out var g) && g is Guid id &&
+                        await BluetoothWatcher.BatteryAsync(id) is int pct && !string.IsNullOrWhiteSpace(d.Name))
+                        batteries[d.Name] = pct;
+        }
+        catch { }
+        string Label(string n) => batteries.TryGetValue(n, out int b) ? $"{n} {b}%" : n;
+        return names.Count switch { 0 => "", 1 => Label(names[0]), _ => $"{Label(names[0])} 외 {names.Count - 1}대" };
     }
 
     // ───────────────────────── 화면 밝기 (노트북 내장 화면) ─────────────────────────

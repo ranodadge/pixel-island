@@ -24,6 +24,7 @@ public partial class IslandWindow
         public string Text = "";
         public byte[]? Png;               // 이미지 원본(압축해서 보관)
         public ImageSource? Thumb;
+        public int Width, Height;
         public string[] Files = Array.Empty<string>();
         public DateTime Time = DateTime.Now;
         public string Key => Kind == "Image" ? "img:" + Png?.Length + ":" + Text : Kind + ":" + Text;
@@ -49,9 +50,11 @@ public partial class IslandWindow
 
     IntPtr ClipboardHook(IntPtr h, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_CLIPBOARDUPDATE && ThemeStore.Settings.ClipboardHistory && Environment.TickCount64 > ignoreClipboardUntil && !clipReading)
+        if (msg == WM_CLIPBOARDUPDATE && (ThemeStore.Settings.ClipboardHistory || ThemeStore.Settings.CapturePreview) &&
+            Environment.TickCount64 > ignoreClipboardUntil && !clipReading)
         {
             clipReading = true;
+            clipOwner = ClipboardOwnerName(); // 누가 넣었는지는 지금 읽어야 정확하다
             // 복사한 앱이 클립보드를 다 채울 시간을 조금 준 뒤에 읽는다
             Dispatcher.BeginInvoke(DispatcherPriority.Background, ReadClipboard);
         }
@@ -70,6 +73,9 @@ public partial class IslandWindow
                 catch (COMException) { await Task.Delay(80); } // 다른 앱이 클립보드를 잡고 있음
             }
             if (item == null) return;
+            if (item.Kind == "Image" && item.Png != null && ThemeStore.Settings.CapturePreview && await IsScreenCaptureAsync(clipOwner))
+                ShowCapture(item.Png, item.Width, item.Height);
+            if (!ThemeStore.Settings.ClipboardHistory) return;
             clips.RemoveAll(c => c.Key == item.Key);
             clips.Insert(0, item);
             while (clips.Count > MaxClips) clips.RemoveAt(clips.Count - 1);
@@ -112,7 +118,7 @@ public partial class IslandWindow
             var thumb = new TransformedBitmap(bmp, new ScaleTransform(scale, scale));
             var frozen = new WriteableBitmap(thumb);
             frozen.Freeze();
-            return new ClipItem { Kind = "Image", Png = png.ToArray(), Thumb = frozen, Text = $"이미지 {bmp.PixelWidth}×{bmp.PixelHeight}" };
+            return new ClipItem { Kind = "Image", Png = png.ToArray(), Thumb = frozen, Text = $"이미지 {bmp.PixelWidth}×{bmp.PixelHeight}", Width = bmp.PixelWidth, Height = bmp.PixelHeight };
         }
         return null;
     }

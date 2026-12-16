@@ -48,13 +48,23 @@ public partial class IslandWindow
         timerOpen = which == "timer";
         shelfOpen = which == "shelf";
         clipOpen = which == "clip";
+        launchOpen = which == "launch";
         showControl = expanded = true;
+        if (launchOpen) RenderLaunch();
         if (timerOpen) RenderTimer();
         if (shelfOpen) RenderShelf();
         if (clipOpen) RenderClips();
     }
 
-    void CloseTools() => timerOpen = shelfOpen = clipOpen = false;
+    void CloseTools()
+    {
+        if (launchOpen)
+        {
+            launchClosedAt = Now;
+            if (LaunchInput.IsKeyboardFocusWithin) SetInputMode(false);
+        }
+        timerOpen = shelfOpen = clipOpen = launchOpen = false;
+    }
 
     // ───────────────────────── 동작 ─────────────────────────
 
@@ -301,5 +311,6 @@ public partial class IslandWindow
         if (TimerLayer.Visibility == Visibility.Visible && TimerBody.DesiredSize.Height > 0) timerHeight = Math.Clamp(TimerBody.DesiredSize.Height, 160, 380);
         if (ShelfLayer.Visibility == Visibility.Visible && ShelfBody.DesiredSize.Height > 0) shelfHeight = Math.Clamp(ShelfBody.DesiredSize.Height, 160, 380);
         if (ClipLayer.Visibility == Visibility.Visible && ClipBody.DesiredSize.Height > 0) clipHeight = Math.Clamp(ClipBody.DesiredSize.Height, 120, 380);
+        if (LaunchLayer.Visibility == Visibility.Visible && LaunchBody.DesiredSize.Height > 0) launchHeight = Math.Clamp(LaunchBody.DesiredSize.Height, 160, 400);
     }
 }

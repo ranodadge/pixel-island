@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 
@@ -13,6 +14,7 @@ public partial class IslandWindow
 
     readonly BluetoothWatcher bluetoothWatcher = new();
     readonly PrivacyWatcher privacy = new();
+    readonly DownloadWatcher downloads = new();
     double toastLeft, toastWidth = 300;
     bool? lastPluggedIn;
 
@@ -29,13 +31,25 @@ public partial class IslandWindow
         {
             if (ThemeStore.Settings.VolumeToasts) ShowLevelToast("", system.Brightness, $"{system.Brightness * 100:0}");
         };
-        bluetoothWatcher.ConnectionChanged += (name, connected, audio, input) =>
+        bluetoothWatcher.ConnectionChanged += (name, connected, audio, input, battery) =>
         {
+            _ = system.RefreshAsync(); // 제어 센터의 블루투스 칸(기기 이름·배터리)도 새로
             if (!ThemeStore.Settings.DeviceToasts) return;
-            string glyph = audio ? "" : input ? (name.ToLowerInvariant().Contains("mouse") || name.Contains("마우스") ? "" : "") : "";
-            ShowToast(glyph, name, connected ? "연결됨" : "연결 끊김", connected ? null : (Brush)Resources["SubBrush"]);
+            string lower = name.ToLowerInvariant();
+            bool mouse = lower.Contains("mouse") || name.Contains("마우스") || lower.Contains("rival") || lower.Contains("mx ");
+            string glyph = audio ? "\uE7F6" : input || mouse ? (mouse ? "\uE962" : "\uE765") : "\uE702";
+            string value = !connected ? "연결 끊김" : battery is int b ? $"연결됨 · {b}%" : "연결됨";
+            Brush? color = !connected ? (Brush)Resources["SubBrush"] : battery is <= 20 ? LowBatteryBrush : null;
+            ShowToast(glyph, name, value, color);
             if (connected) Stage.React("hello");
         };
+        downloads.Completed += path =>
+        {
+            if (!ThemeStore.Settings.DownloadToasts) return;
+            Enqueue(new IslandNotification("다운로드 완료", Path.GetFileName(path), "눌러서 열기 · 끌어서 옮기기",
+                ShellIcon(path), 7, path));
+        };
+        downloads.Start();
         privacy.Changed += (newMic, newCam) =>
         {
             UpdatePrivacyDots();
@@ -49,6 +63,7 @@ public partial class IslandWindow
 
     void StopDeviceEvents()
     {
+        downloads.Stop();
         bluetoothWatcher.Stop();
         privacy.Stop();
     }

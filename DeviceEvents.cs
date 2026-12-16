@@ -13,9 +13,11 @@ namespace DynamicIsland;
 public sealed class BluetoothWatcher
 {
     const string ClassicProtocol = "{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}", LeProtocol = "{bb7bb05e-5972-42b5-94fc-76eaa7084d49}";
-    const string ConnectedKey = "System.Devices.Aep.IsConnected", MajorKey = "System.Devices.Aep.Bluetooth.Cod.Major";
+    const string ConnectedKey = "System.Devices.Aep.IsConnected", MajorKey = "System.Devices.Aep.Bluetooth.Cod.Major", ContainerKey = "System.Devices.Aep.ContainerId";
+    /// <summary>윈도우가 블루투스 기기 배터리 잔량(%)을 적어 두는 장치 속성.</summary>
+    const string BatteryKey = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
 
-    record State(string Name, bool Connected, bool Audio, bool Input);
+    record State(string Name, bool Connected, bool Audio, bool Input, Guid Container);
 
     readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
     readonly Dictionary<string, State> devices = new();
@@ -23,8 +25,27 @@ public sealed class BluetoothWatcher
     DeviceWatcher? watcher;
     bool ready;
 
-    /// <summary>(기기 이름, 연결됐는지, 오디오 기기인지, 키보드·마우스인지)</summary>
-    public event Action<string, bool, bool, bool>? ConnectionChanged;
+    /// <summary>(기기 이름, 연결됐는지, 오디오 기기인지, 키보드·마우스인지, 배터리 % 또는 null)</summary>
+    public event Action<string, bool, bool, bool, int?>? ConnectionChanged;
+
+    /// <summary>같은 기기(컨테이너)에 속한 장치들 중 배터리 잔량을 알려 주는 것이 있으면 그 값.</summary>
+    public static async Task<int?> BatteryAsync(Guid container)
+    {
+        if (container == Guid.Empty) return null;
+        try
+        {
+            var found = await DeviceInformation.FindAllAsync($"System.Devices.ContainerId:=\"{{{container}}}\"", new[] { BatteryKey }, DeviceInformationKind.Device);
+            int? best = null;
+            foreach (var d in found)
+                if (d.Properties.TryGetValue(BatteryKey, out var v) && v != null)
+                {
+                    int pct = Convert.ToInt32(v);
+                    if (pct is >= 0 and <= 100) best = Math.Max(best ?? 0, pct);
+                }
+            return best;
+        }
+        catch { return null; }
+    }
 
     public void Start()
     {
@@ -32,7 +53,7 @@ public sealed class BluetoothWatcher
         {
             string aqs = $"(System.Devices.Aep.ProtocolId:=\"{ClassicProtocol}\" OR System.Devices.Aep.ProtocolId:=\"{LeProtocol}\") " +
                          "AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True";
-            watcher = DeviceInformation.CreateWatcher(aqs, new[] { ConnectedKey, MajorKey }, DeviceInformationKind.AssociationEndpoint);
+            watcher = DeviceInformation.CreateWatcher(aqs, new[] { ConnectedKey, MajorKey, ContainerKey }, DeviceInformationKind.AssociationEndpoint);
             watcher.Added += (_, d) =>
             {
                 lock (devices) devices[d.Id] = Describe(d.Name, d.Properties);
@@ -63,7 +84,8 @@ public sealed class BluetoothWatcher
         string n = name.ToLowerInvariant();
         bool audio = major == 4 || new[] { "buds", "airpods", "headset", "headphone", "earbud", "speaker", "jbl", "wh-", "wf-", "qc", "beats", "galaxy buds" }.Any(n.Contains);
         bool input = major == 5 || n.Contains("keyboard") || n.Contains("mouse") || n.Contains("키보드") || n.Contains("마우스");
-        return new State(name, connected, audio, input);
+        Guid container = props.TryGetValue(ContainerKey, out var g) && g is Guid id ? id : Guid.Empty;
+        return new State(name, connected, audio, input, container);
     }
 
     void Raise(State s)
@@ -77,7 +99,16 @@ public sealed class BluetoothWatcher
             lastRaised[key] = now;
         }
         if (string.IsNullOrWhiteSpace(s.Name)) return;
-        ui.BeginInvoke(() => ConnectionChanged?.Invoke(s.Name, s.Connected, s.Audio, s.Input));
+        _ = Task.Run(async () =>
+        {
+            int? battery = null;
+            if (s.Connected)
+            {
+                await Task.Delay(2500); // 연결 직후에는 잔량이 아직 안 올라와 있다
+                battery = await BatteryAsync(s.Container);
+            }
+            _ = ui.BeginInvoke(() => ConnectionChanged?.Invoke(s.Name, s.Connected, s.Audio, s.Input, battery));
+        });
     }
 
     public void Stop()
@@ -178,4 +209,61 @@ public sealed class PrivacyWatcher
         names[key] = name;
         return name;
     }
+}
+
+/// <summary>
+/// 브라우저 다운로드가 끝나는 순간을 알아챈다. 크롬·엣지(.crdownload)와 파이어폭스(.part)는 받는 동안 임시 이름을 쓰다가
+/// 다 받으면 원래 이름으로 바꾸므로, 다운로드 폴더에서 "임시 이름 → 진짜 이름" 바뀜을 지켜본다.
+/// </summary>
+public sealed class DownloadWatcher
+{
+    static readonly HashSet<string> TempExt = new(StringComparer.OrdinalIgnoreCase) { ".crdownload", ".part", ".partial", ".download", ".opdownload", ".tmp" };
+
+    readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
+    readonly Dictionary<string, long> recent = new(StringComparer.OrdinalIgnoreCase);
+    FileSystemWatcher? watcher;
+
+    public event Action<string>? Completed;
+
+    public static string Folder
+    {
+        get
+        {
+            try
+            {
+                if (SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero, out var path) == 0) return path;
+            }
+            catch { }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int SHGetKnownFolderPath([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr token, out string path);
+
+    public void Start()
+    {
+        try
+        {
+            string folder = Folder;
+            if (!Directory.Exists(folder)) return;
+            watcher = new FileSystemWatcher(folder) { NotifyFilter = NotifyFilters.FileName, IncludeSubdirectories = false };
+            watcher.Renamed += (_, e) =>
+            {
+                if (!TempExt.Contains(Path.GetExtension(e.OldFullPath)) || TempExt.Contains(Path.GetExtension(e.FullPath))) return;
+                long now = Environment.TickCount64;
+                lock (recent)
+                {
+                    if (recent.TryGetValue(e.FullPath, out long at) && now - at < 5000) return;
+                    recent[e.FullPath] = now;
+                }
+                string path = e.FullPath;
+                ui.BeginInvoke(() => { if (File.Exists(path)) Completed?.Invoke(path); });
+            };
+            watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) { App.Log(ex); }
+    }
+
+    public void Stop() => watcher?.Dispose();
 }

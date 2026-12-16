@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 
 namespace DynamicIsland;
@@ -21,8 +22,15 @@ public static class SystemStats
     /// <summary>전원 어댑터가 꽂혀 있는지.</summary>
     public static bool PluggedIn { get; private set; }
 
+    /// <summary>초당 내려받기·올리기 바이트 수 (모든 실제 네트워크 장치 합계).</summary>
+    public static double DownBps { get; private set; }
+    public static double UpBps { get; private set; }
+    static long lastRx = -1, lastTx;
+    static long lastNetTick;
+
     public static void Update()
     {
+        UpdateNetwork();
         if (GetSystemTimes(out ulong idle, out ulong kernel, out ulong user))
         {
             ulong total = kernel + user; // 커널 시간에는 쉬는 시간(idle)이 포함돼 있다
@@ -49,6 +57,39 @@ public static class SystemStats
             PluggedIn = power.ACLineStatus == 1;
         }
     }
+
+    static void UpdateNetwork()
+    {
+        long rx = 0, tx = 0;
+        try
+        {
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+                var s = nic.GetIPStatistics();
+                rx += s.BytesReceived;
+                tx += s.BytesSent;
+            }
+        }
+        catch { return; }
+        long now = Environment.TickCount64;
+        if (lastRx >= 0 && now > lastNetTick)
+        {
+            double sec = (now - lastNetTick) / 1000.0;
+            DownBps = Math.Max(0, (rx - lastRx) / sec);
+            UpBps = Math.Max(0, (tx - lastTx) / sec);
+        }
+        lastRx = rx;
+        lastTx = tx;
+        lastNetTick = now;
+    }
+
+    /// <summary>1.2M, 340K, 0K 처럼 짧게.</summary>
+    public static string ShortRate(double bps) =>
+        bps >= 1024 * 1024 * 10 ? $"{bps / 1024 / 1024:0}M" :
+        bps >= 1024 * 1024 ? $"{bps / 1024 / 1024:0.0}M" :
+        $"{bps / 1024:0}K";
 
     [DllImport("kernel32.dll")]
     static extern bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);

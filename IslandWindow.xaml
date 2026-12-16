@@ -171,6 +171,18 @@
                                 <TextBlock x:Name="RamText" FontSize="11.5" MinWidth="27" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextBrush}"/>
                             </StackPanel>
+                            <!-- 인터넷 속도 (초당) -->
+                            <StackPanel x:Name="NetPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0"
+                                        ToolTip="초당 내려받기 / 올리기">
+                                <TextBlock Text="&#xE74B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" Margin="0,1,2,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                                <TextBlock x:Name="DownText" FontSize="11.5" MinWidth="30" VerticalAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="&#xE74A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" Margin="3,1,2,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                                <TextBlock x:Name="UpText" FontSize="11.5" MinWidth="30" VerticalAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextBrush}"/>
+                            </StackPanel>
                             <StackPanel x:Name="BatteryPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
                                 <TextBlock x:Name="BatteryGlyph" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
                                            VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
@@ -309,7 +321,13 @@
                             </Grid>
 
                             <!-- 앱 바로가기: 타이머 / 파일 선반 / 클립보드 / 캘린더 -->
-                            <UniformGrid Columns="4" Margin="-3,10,-3,0">
+                            <UniformGrid Columns="5" Margin="-3,10,-3,0">
+                                <Button x:Name="LaunchTile" Style="{StaticResource TileBtn}" Click="LaunchTile_Click" AutomationProperties.Name="즐겨찾기 열기">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE734;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="즐겨찾기" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="TimerTile" Style="{StaticResource TileBtn}" Click="TimerTile_Click" AutomationProperties.Name="타이머 열기">
                                     <StackPanel>
                                         <TextBlock Text="&#xE916;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
@@ -621,6 +639,92 @@
                             <TextBlock x:Name="ClipNote" FontSize="11" Margin="4,8,4,0" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}"/>
                         </StackPanel>
                     </StackPanel>
+
+                    <!-- 즐겨찾기: 자주 여는 앱·폴더·파일·웹사이트 -->
+                    <StackPanel x:Name="LaunchLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="LaunchBody" Margin="14,12,14,14">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="ToolBack_Click" ToolTip="제어 센터로 돌아가기" AutomationProperties.Name="즐겨찾기 닫기"/>
+                                    <TextBlock Text="즐겨찾기" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock x:Name="LaunchSub" FontSize="11" Margin="9,1,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SubBrush}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,8,0,0" MinHeight="84">
+                                <Rectangle x:Name="LaunchDash" RadiusX="14" RadiusY="14" StrokeThickness="1.3" StrokeDashArray="4 3"
+                                           Stroke="{DynamicResource FillBrush}" Visibility="Collapsed"/>
+                                <TextBlock x:Name="LaunchEmpty" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                                           TextWrapping="Wrap" Margin="20,0" Foreground="{DynamicResource SubBrush}"
+                                           Text="앱 바로가기, 폴더, 파일을 여기로 끌어다 놓거나&#x0a;아래에 웹사이트 주소를 넣어 추가하세요"/>
+                                <ScrollViewer MaxHeight="200" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <WrapPanel x:Name="LaunchItems"/>
+                                </ScrollViewer>
+                            </Grid>
+                            <Grid Height="32" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border CornerRadius="10" Background="{DynamicResource TrackBrush}"/>
+                                <TextBlock x:Name="LaunchPlaceholder" Text="웹사이트 주소 추가 (예: youtube.com)" FontSize="12.5" Margin="12,0,0,0"
+                                           IsHitTestVisible="False" VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                                <TextBox x:Name="LaunchInput" Background="Transparent" BorderThickness="0" FontSize="12.5" MaxLength="300"
+                                         Padding="9,0" VerticalContentAlignment="Center"
+                                         Foreground="{DynamicResource TextBrush}" CaretBrush="{DynamicResource TextBrush}"
+                                         TextChanged="LaunchInput_Changed" KeyDown="LaunchInput_KeyDown"
+                                         PreviewMouseLeftButtonDown="LaunchInput_MouseDown" AutomationProperties.Name="웹사이트 주소 입력"/>
+                                <Button Grid.Column="1" Style="{StaticResource PillBtn}" Content="추가" Margin="8,0,0,0" Click="LaunchAdd_Click"
+                                        AutomationProperties.Name="웹사이트 추가"/>
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <TextBlock FontSize="11" Margin="4,0,170,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"
+                                           Text="섬으로 끌어다 놓아도 돼요" ToolTip="탐색기나 바탕 화면에서 앱·폴더·파일을 섬으로 끌어다 놓으면 추가돼요. 브라우저 주소창의 주소도 끌어 놓을 수 있어요."/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource ChipBtn}" Content="앱·파일 추가" Margin="0" Click="LaunchPick_Click"
+                                            AutomationProperties.Name="앱이나 파일 골라서 추가"/>
+                                    <Button Style="{StaticResource ChipBtn}" Content="폴더 추가" Margin="6,0,0,0" Click="LaunchPickFolder_Click"
+                                            AutomationProperties.Name="폴더 골라서 추가"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 화면 캡처 미리보기 -->
+                    <Grid x:Name="CaptureLayer" Width="380" Height="132" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Opacity="0" Visibility="Collapsed">
+                        <Grid Margin="14,12,14,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="160"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="CaptureThumb" CornerRadius="10" Cursor="Hand" BorderThickness="1" BorderBrush="{DynamicResource TrackBrush}"
+                                    ToolTip="누르면 열고, 끌면 다른 창으로 옮겨요" AutomationProperties.Name="캡처 이미지"
+                                    MouseLeftButtonDown="CaptureThumb_Down" MouseMove="CaptureThumb_Move" MouseLeftButtonUp="CaptureThumb_Up">
+                                <Border.Background>
+                                    <ImageBrush x:Name="CaptureBrush" Stretch="Uniform"/>
+                                </Border.Background>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,2,0,0">
+                                <Grid>
+                                    <TextBlock Text="캡처했어요" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE711;" FontSize="9" Width="22" Height="22" Margin="0,-2,-4,0"
+                                            HorizontalAlignment="Right" VerticalAlignment="Top" Click="CaptureClose_Click"
+                                            ToolTip="닫기" AutomationProperties.Name="캡처 미리보기 닫기"/>
+                                </Grid>
+                                <TextBlock x:Name="CaptureInfo" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SubBrush}"/>
+                                <WrapPanel Margin="0,12,0,0">
+                                    <Button x:Name="CaptureSave" Style="{StaticResource ChipBtn}" Margin="0,0,6,6" Click="CaptureSave_Click"
+                                            AutomationProperties.Name="캡처 저장"/>
+                                    <Button Style="{StaticResource ChipBtn}" Content="선반에 담기" Margin="0,0,6,6" Click="CaptureShelf_Click"
+                                            AutomationProperties.Name="캡처를 선반에 담기"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
 
                     <!-- 잠깐 뜨는 상태 알림: 충전, 블루투스 연결, 볼륨·밝기, 마이크·카메라 -->
                     <Grid x:Name="ToastLayer" Margin="15,0" VerticalAlignment="Center" Opacity="0" Visibility="Collapsed">

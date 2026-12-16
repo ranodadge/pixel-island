@@ -8,7 +8,8 @@ using Windows.UI.Notifications.Management;
 namespace DynamicIsland;
 
 /// <param name="Seconds">이 알림만 따로 오래 보여 줄 때 (예: 타이머 끝). 없으면 설정값.</param>
-public record IslandNotification(string App, string Title, string Body, ImageSource? Icon, double? Seconds = null);
+/// <param name="OpenPath">누르면 열 파일 (다운로드 완료 알림 등). 끌어서 다른 창으로 옮길 수도 있다.</param>
+public record IslandNotification(string App, string Title, string Body, ImageSource? Icon, double? Seconds = null, string? OpenPath = null);
 
 /// <summary>윈도우 알림 센터에 새로 들어온 토스트를 읽어 온다. 사용자가 알림 접근을 허용해야 동작한다.</summary>
 public sealed class NotificationService

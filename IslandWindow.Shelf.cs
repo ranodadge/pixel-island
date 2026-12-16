@@ -53,13 +53,23 @@ public partial class IslandWindow
 
     // ───────────────────────── 끌어다 놓기 ─────────────────────────
 
-    static bool HasFiles(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop);
+    /// <summary>
+    /// 즐겨찾기에 추가하려고 탐색기에서 파일을 집으러 가면 섬이 접히며 즐겨찾기 화면이 닫힌다.
+    /// 그래서 즐겨찾기를 닫은 지 얼마 안 됐으면, 끌어온 것을 선반 대신 즐겨찾기로 받는다.
+    /// </summary>
+    bool DropToLaunch => launchOpen || Now - launchClosedAt < 30;
+
+    bool HasFiles(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop) ||
+        (DropToLaunch && e.Data.GetDataPresent(DataFormats.UnicodeText)); // 즐겨찾기엔 브라우저 주소도 끌어 놓을 수 있다
 
     void Pill_DragEnter(object sender, DragEventArgs e)
     {
         if (draggingOut || !HasFiles(e)) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
         dragSeenAt = Now;
-        if (!shelfOpen || !expanded) OpenTool("shelf");
+        if (DropToLaunch) { if (!launchOpen || !expanded) OpenTool("launch"); }
+        else if (!shelfOpen || !expanded) OpenTool("shelf");
+        LaunchDash.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
+        LaunchDash.Visibility = Visibility.Visible;
         e.Effects = DragDropEffects.Copy;
         ShelfDash.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
         e.Handled = true;
@@ -73,13 +83,33 @@ public partial class IslandWindow
         e.Handled = true;
     }
 
-    void Pill_DragLeave(object sender, DragEventArgs e) =>
+    void Pill_DragLeave(object sender, DragEventArgs e)
+    {
         ShelfDash.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "FillBrush");
+        LaunchDash.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "FillBrush");
+        LaunchDash.Visibility = ThemeStore.Settings.Favorites.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     void Pill_Drop(object sender, DragEventArgs e)
     {
         ShelfDash.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "FillBrush");
+        LaunchDash.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "FillBrush");
+        if (!draggingOut && launchOpen && e.Data.GetData(DataFormats.FileDrop) is not string[] && e.Data.GetData(DataFormats.UnicodeText) is string url)
+        {
+            AddFavorites(new[] { url.Trim() });
+            dragSeenAt = Now;
+            e.Handled = true;
+            return;
+        }
         if (draggingOut || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        if (launchOpen)
+        {
+            AddFavorites(files);
+            dragSeenAt = Now;
+            hoverOut = 0;
+            e.Handled = true;
+            return;
+        }
         int added = 0;
         foreach (var f in files)
         {
@@ -179,20 +209,26 @@ public partial class IslandWindow
 
     void DragOut(string path)
     {
+        var result = DragFileOut(path);
+        // 다른 곳으로 옮겨져 원래 자리에 없으면 선반에서도 뺀다
+        if (result == DragDropEffects.Move || (!File.Exists(path) && !Directory.Exists(path)))
+        {
+            shelf.Remove(path);
+            SaveShelf();
+            RenderShelf();
+        }
+    }
+
+    /// <summary>파일 하나를 다른 창(탐색기, 메신저, 브라우저 등)으로 끌어 놓게 한다.</summary>
+    DragDropEffects DragFileOut(string path)
+    {
         draggingOut = true;
         try
         {
             var data = new DataObject(DataFormats.FileDrop, new[] { path });
-            var result = DragDrop.DoDragDrop(this, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
-            // 다른 곳으로 옮겨져 원래 자리에 없으면 선반에서도 뺀다
-            if (result == DragDropEffects.Move || (!File.Exists(path) && !Directory.Exists(path)))
-            {
-                shelf.Remove(path);
-                SaveShelf();
-                RenderShelf();
-            }
+            return DragDrop.DoDragDrop(this, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
         }
-        catch (Exception ex) { App.Log(ex); }
+        catch (Exception ex) { App.Log(ex); return DragDropEffects.None; }
         finally { draggingOut = false; }
     }
 

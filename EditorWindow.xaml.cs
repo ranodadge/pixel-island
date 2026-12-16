@@ -422,19 +422,25 @@ public partial class EditorWindow : Window
         Header("기본 상태에 표시");
         CheckRow("CPU·메모리 사용량", () => s.ShowStats, v => s.ShowStats = v);
         CheckRow("배터리 잔량", () => s.ShowBattery, v => s.ShowBattery = v);
+        CheckRow("인터넷 속도", () => s.ShowNetwork, v => s.ShowNetwork = v);
         Hint("접혀 있는 섬에 시계와 함께 보여요(음악이 나올 때는 음악 정보가 대신 나와요). 배터리는 노트북처럼 배터리가 있는 기기에서만 표시돼요. " +
-             "펼친 제어 센터에서는 더 자세한 게이지로 볼 수 있어요.");
+             "펼친 제어 센터에서는 더 자세한 게이지로 볼 수 있어요. 인터넷 속도는 초당 내려받기(↓)·올리기(↑) 양이에요(K = KB, M = MB).");
 
         Header("섬 기능");
         CheckRow("충전·블루투스 연결 알림", () => s.DeviceToasts, v => s.DeviceToasts = v);
-        Hint("충전기를 꽂거나 빼면, 블루투스 이어폰·키보드 등이 연결되거나 끊기면 섬이 잠깐 늘어나 알려 줘요.");
+        Hint("충전기를 꽂거나 빼면, 블루투스 이어폰·키보드 등이 연결되거나 끊기면 섬이 잠깐 늘어나 알려 줘요. " +
+             "배터리 잔량을 윈도우에 알려 주는 기기는 잔량도 함께 보여요(제어 센터의 블루투스 칸에도 나와요).");
+        CheckRow("화면 캡처 미리보기", () => s.CapturePreview, v => s.CapturePreview = v);
+        Hint("Win+Shift+S나 PrtSc로 화면을 캡처하면 섬에 미리보기가 떠요. 누르면 열리고, 끌면 다른 창으로 옮겨지고, 저장(사진\\Screenshots)하거나 선반에 담을 수 있어요.");
+        CheckRow("다운로드 완료 알림", () => s.DownloadToasts, v => s.DownloadToasts = v);
+        Hint("브라우저(크롬·엣지·파이어폭스 등)에서 다운로드 폴더로 받던 파일이 끝나면 알려 줘요. 알림을 누르면 열리고, 끌면 옮겨지고, 오른쪽 클릭하면 폴더에서 보여 줘요.");
         CheckRow("볼륨·밝기 표시", () => s.VolumeToasts, v => s.VolumeToasts = v);
         Hint("키보드로 볼륨이나 밝기를 바꾸면 섬에 막대가 나와요. 윈도우 11은 기본 볼륨 팝업을 끌 수 없어서 둘 다 보일 수 있어요.");
         CheckRow("마이크·카메라 사용 표시", () => s.PrivacyIndicators, v => s.PrivacyIndicators = v);
         Hint("어떤 앱이 마이크(주황 점)나 카메라(초록 점)를 쓰는 동안 접힌 섬 오른쪽에 점이 켜지고, 쓰기 시작할 때 앱 이름을 알려 줘요.");
         CheckRow("클립보드 기록", () => s.ClipboardHistory, v => s.ClipboardHistory = v);
         Hint("복사한 글·이미지·파일을 최근 25개까지 기억해서 제어 센터 → 클립보드에서 다시 복사할 수 있어요. 메모리에만 두고 파일로 저장하지 않으며, " +
-             "비밀번호 관리자처럼 기록하지 말라고 표시한 내용은 건너뛰어요.");
+             "비밀번호 관리자처럼 기록하지 말라고 표시한 내용은 건너뛰어요. 앱별 볼륨은 제어 센터 → 볼륨 옆 소리 출력 버튼에서 조절해요.");
         CheckRow("가사 보여 주기", () => s.ShowLyrics, v => s.ShowLyrics = v);
         Hint("재생 중인 곡의 가사를 무료 가사 사이트 lrclib.net에서 찾아 지금 부르는 줄을 보여 줘요. 이때 곡 제목과 가수 이름이 그 사이트로 전송돼요. " +
              "모든 곡에 가사가 있지는 않아요.");

@@ -37,6 +37,9 @@ public partial class IslandWindow
 
         // 기본(접힌) 상태
         StatsPanel.Visibility = settings.ShowStats ? Visibility.Visible : Visibility.Collapsed;
+        NetPanel.Visibility = settings.ShowNetwork ? Visibility.Visible : Visibility.Collapsed;
+        DownText.Text = SystemStats.ShortRate(SystemStats.DownBps);
+        UpText.Text = SystemStats.ShortRate(SystemStats.UpBps);
         BatteryPanel.Visibility = settings.ShowBattery && battery ? Visibility.Visible : Visibility.Collapsed;
         CpuText.Text = cpu;
         RamText.Text = ram;

@@ -427,6 +427,11 @@ public partial class IslandWindow
     void ShowAudio(List<AudioOutputInfo> devices)
     {
         ListItems.Children.Clear();
+        // 앱별 볼륨을 위에 (출력 장치가 많아도 바로 보이게), 출력 장치는 그 아래
+        var box = new StackPanel();
+        ListItems.Children.Add(box);
+        if (appVolumeCache.Count > 0) FillAppVolumes(box, appVolumeCache);
+        ListItems.Children.Add(SectionHeader("출력 장치"));
         foreach (var d in devices)
         {
             var device = d;
@@ -434,6 +439,106 @@ public partial class IslandWindow
         }
         if (devices.Count == 0) SetNote("사용할 수 있는 출력 장치가 없어요.");
         MeasureList();
+        _ = ShowAppVolumesAsync(box);
+    }
+
+    List<AppVolume> appVolumeCache = new();
+
+    TextBlock SectionHeader(string text)
+    {
+        var header = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 10, 0, 4) };
+        header.SetResourceReference(TextBlock.ForegroundProperty, "SubBrush");
+        return header;
+    }
+
+    void FillAppVolumes(StackPanel box, List<AppVolume> apps)
+    {
+        box.Children.Clear();
+        if (apps.Count == 0) return;
+        box.Children.Add(SectionHeader("앱별 볼륨"));
+        foreach (var app in apps) box.Children.Add(AppVolumeRow(app));
+    }
+
+    // ───────────────────────── 앱별 볼륨 ─────────────────────────
+
+    async Task ShowAppVolumesAsync(StackPanel box)
+    {
+        List<AppVolume> apps;
+        try { apps = await system.ListAppsAsync(); }
+        catch (Exception ex) { App.Log(ex); return; }
+        if (listPage != ListPage.Audio || !ListItems.Children.Contains(box)) return;
+        appVolumeCache = apps;
+        FillAppVolumes(box, apps);
+        MeasureList();
+    }
+
+    FrameworkElement AppVolumeRow(AppVolume app)
+    {
+        var grid = new Grid { Height = 38, Margin = new Thickness(10, 0, 8, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        FrameworkElement icon;
+        var img = app.ExePath != null ? ShellIcon(app.ExePath) : null;
+        if (img != null) icon = new Image { Source = img, Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Left };
+        else
+        {
+            var g = new TextBlock { Text = app.Key == "#system" ? "\uE7F4" : "\uE767", FontFamily = IconFont, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
+            g.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            icon = g;
+        }
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(icon);
+
+        var name = new TextBlock { Text = app.Name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 6, 0), ToolTip = app.Name };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        if (!app.Active) name.Opacity = 0.6;
+        Grid.SetColumn(name, 1);
+        grid.Children.Add(name);
+
+        var slider = new IslandSlider { Height = 16, VerticalAlignment = VerticalAlignment.Center, Track = (Brush)Resources["TrackBrush"], Fill = (Brush)Resources["FillBrush"] };
+        slider.Value = app.Muted ? 0 : app.Volume;
+        System.Windows.Automation.AutomationProperties.SetName(slider, app.Name + " 볼륨");
+        Grid.SetColumn(slider, 2);
+        grid.Children.Add(slider);
+
+        var value = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+        value.SetResourceReference(TextBlock.ForegroundProperty, "SubBrush");
+        Grid.SetColumn(value, 3);
+        grid.Children.Add(value);
+
+        bool muted = app.Muted;
+        double level = app.Volume;
+        var mute = new Button { Style = (Style)FindResource("IconBtn"), FontSize = 12, Width = 26, Height = 26, Margin = new Thickness(4, 0, 0, 0) };
+        Grid.SetColumn(mute, 4);
+        grid.Children.Add(mute);
+
+        void Show(double v)
+        {
+            value.Text = muted ? "끔" : $"{v * 100:0}";
+            mute.Content = muted || v < 0.005 ? "\uE74F" : "\uE767";
+            mute.ToolTip = muted ? "소리 켜기" : "음소거";
+            System.Windows.Automation.AutomationProperties.SetName(mute, (muted ? "소리 켜기: " : "음소거: ") + app.Name);
+        }
+        Show(app.Volume);
+        slider.ValueChanged += v =>
+        {
+            muted = false;
+            if (v > 0.005) level = v;
+            system.SetAppVolume(app.Key, v);
+            Show(v);
+        };
+        mute.Click += (_, _) =>
+        {
+            muted = !muted;
+            system.SetAppMute(app.Key, muted);
+            slider.Value = muted ? 0 : Math.Max(level, 0.05);
+            Show(slider.Value);
+        };
+        return grid;
     }
 
     async void SwitchOutput(AudioOutputInfo device)

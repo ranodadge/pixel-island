@@ -13,7 +13,7 @@ namespace DynamicIsland;
 
 public partial class IslandWindow : Window
 {
-    enum Mode { CompactIdle, CompactMedia, Media, Control, List, Calendar, Timer, Shelf, Clip, Toast, Unlock, Notif }
+    enum Mode { CompactIdle, CompactMedia, Media, Control, List, Calendar, Timer, Shelf, Clip, Launch, Capture, Toast, Unlock, Notif }
 
     const double UnlockSeconds = 2.4;
 
@@ -55,6 +55,8 @@ public partial class IslandWindow : Window
     /// <summary>사용자가 섬을 만지고 있는지 (자동 업데이트로 앱을 다시 켜기 전에 확인한다).</summary>
     public bool IsInteracting => hover || expanded || inputMode || listBusy || current != null || peek > 0;
     IslandNotification? current;
+    bool notifPressed;
+    Point notifPress;
 
     public event Action? OpenEditorRequested;
 
@@ -76,16 +78,49 @@ public partial class IslandWindow : Window
 
         PillHost.MouseEnter += (_, _) => hover = true;
         PillHost.MouseLeave += (_, _) => hover = false;
-        PillHost.MouseLeftButtonDown += (_, _) =>
+        PillHost.MouseLeftButtonDown += (_, e) =>
         {
+            if (captureLeft > 0) return;          // 캡처 미리보기는 자기 버튼으로 다룬다
+            if (current?.OpenPath != null)        // 파일 알림(다운로드): 누르면 열고, 끌면 옮긴다
+            {
+                notifPress = e.GetPosition(this);
+                notifPressed = true;
+                return;
+            }
             if (current != null) notifLeft = 0;   // 알림은 눌러서 닫기
             else expanded = true;
             toastLeft = 0;
         };
+        PillHost.MouseMove += (_, e) =>
+        {
+            if (!notifPressed || e.LeftButton != MouseButtonState.Pressed || current?.OpenPath is not string path) return;
+            var p = e.GetPosition(this);
+            if (Math.Abs(p.X - notifPress.X) < 5 && Math.Abs(p.Y - notifPress.Y) < 5) return;
+            notifPressed = false;
+            DragFileOut(path);
+            notifLeft = 0;
+        };
+        PillHost.MouseLeftButtonUp += (_, _) =>
+        {
+            if (!notifPressed) return;
+            notifPressed = false;
+            if (current?.OpenPath is string path)
+            {
+                try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch (Exception ex) { App.Log(ex); }
+                notifLeft = 0;
+            }
+        };
         // 오른쪽 클릭: 음악이 나오는 중에도 바로 제어 센터로
         PillHost.MouseRightButtonUp += (_, e) =>
         {
-            if (current != null) return;
+            if (current?.OpenPath is string file)
+            {
+                try { Process.Start("explorer.exe", $"/select,\"{file}\""); } catch { }
+                notifLeft = 0;
+                e.Handled = true;
+                return;
+            }
+            if (current != null || captureLeft > 0) return;
             showControl = !showControl || !expanded;
             expanded = true;
             e.Handled = true;
@@ -93,7 +128,7 @@ public partial class IslandWindow : Window
         // 섬 위에서 휠을 굴리면 볼륨 조절
         PillHost.MouseWheel += (_, e) =>
         {
-            if (current != null || listPage != ListPage.None || calendarOpen || timerOpen || shelfOpen || clipOpen) return;
+            if (current != null || listPage != ListPage.None || calendarOpen || timerOpen || shelfOpen || clipOpen || launchOpen || captureLeft > 0) return;
             system.SetVolume(system.Volume + e.Delta / 120.0 * 0.02);
             showControl = expanded = true;
             UpdateControl();
@@ -338,7 +373,7 @@ public partial class IslandWindow : Window
 
     public void Enqueue(IslandNotification n)
     {
-        if (queue.Count > 8) return;
+        if (queue.Count > 8 || IsSnipToast(n)) return;
         queue.Enqueue(n);
         if (current == null) NextNotification();
     }
@@ -463,7 +498,7 @@ public partial class IslandWindow : Window
             bool dragging = Mouse.Captured is IslandSlider;
             bool typing = PasswordPanel.Visibility == Visibility.Visible;
             pinIdle = typing ? pinIdle + dt : 0;
-            bool pinned = dragging || listBusy || inputMode || (typing && pinIdle < 60) || DragHovering; // 파일을 끌고 오는 중에도
+            bool pinned = dragging || listBusy || inputMode || (typing && pinIdle < 60) || DragHovering || launchPicking; // 파일을 끌고 오는 중에도
             if (!pinned && hoverOut > (settings.ExpandOnHover ? 0.3 : 1.0))
             {
                 expanded = false;
@@ -499,6 +534,7 @@ public partial class IslandWindow : Window
         }
 
         if (toastLeft > 0) toastLeft -= dt;
+        if (captureLeft > 0 && !hover) captureLeft -= dt; // 마우스를 올려 두면 기다린다
         if (current != null)
         {
             if (!hover) notifLeft -= dt;
@@ -513,8 +549,9 @@ public partial class IslandWindow : Window
 
         Mode m = current != null ? Mode.Notif
             : unlockLeft > 0 ? Mode.Unlock
+            : captureLeft > 0 && !DragHovering ? Mode.Capture
             : open ? (!control ? Mode.Media : listPage != ListPage.None ? Mode.List : calendarOpen ? Mode.Calendar
-                      : timerOpen ? Mode.Timer : shelfOpen ? Mode.Shelf : clipOpen ? Mode.Clip : Mode.Control)
+                      : timerOpen ? Mode.Timer : shelfOpen ? Mode.Shelf : clipOpen ? Mode.Clip : launchOpen ? Mode.Launch : Mode.Control)
             : toastLeft > 0 ? Mode.Toast
             : hasMedia ? Mode.CompactMedia : Mode.CompactIdle;
 
@@ -533,13 +570,13 @@ public partial class IslandWindow : Window
         TickStats(dt);
         if (m == Mode.List) TickList(dt);
         if (m == Mode.Calendar) UpdateCalendarHeight();
-        if (m is Mode.Timer or Mode.Shelf or Mode.Clip) UpdateToolHeights();
+        if (m is Mode.Timer or Mode.Shelf or Mode.Clip or Mode.Launch) UpdateToolHeights();
         TickLyrics();
 
         // 기본 상태의 폭은 내용(시계 + 리소스 + 배터리)에 맞춘다. "섬 안" 모드는 캐릭터가 놀 자리를 더 준다.
         double idleContent = IdleRow.DesiredSize.Width;
         double inset = PrivacyInset;
-        double idleWidth = Math.Clamp(idleContent + 30 + inset, 110, 360);
+        double idleWidth = Math.Clamp(idleContent + 30 + inset, 110, 430);
         (double w, double h) = m switch
         {
             Mode.CompactIdle => inside ? (Math.Min(idleWidth + 96, 420), 36.0) : (idleWidth, 34.0),
@@ -548,6 +585,8 @@ public partial class IslandWindow : Window
             Mode.Timer => (380.0, timerHeight),
             Mode.Shelf => (380.0, shelfHeight),
             Mode.Clip => (380.0, clipHeight),
+            Mode.Launch => (380.0, launchHeight),
+            Mode.Capture => (380.0, 132.0),
             Mode.Toast => (toastWidth, 40.0),
             Mode.Control => (380.0, ControlHeight),
             Mode.List => (380.0, listHeight),
@@ -584,6 +623,8 @@ public partial class IslandWindow : Window
         Transition(TimerLayer, m == Mode.Timer, dt);
         Transition(ShelfLayer, m == Mode.Shelf, dt);
         Transition(ClipLayer, m == Mode.Clip, dt);
+        Transition(LaunchLayer, m == Mode.Launch, dt);
+        Transition(CaptureLayer, m == Mode.Capture, dt);
         Transition(ToastLayer, m == Mode.Toast, dt, true);
         PrivacyDots.Opacity = CompactLayer.Opacity;
 

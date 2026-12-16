@@ -121,6 +121,31 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // 개발·확인용: --bt-battery-test 결과파일 — 페어링된 블루투스 기기마다 배터리 잔량을 읽어 본다
+        if (e.Args.Length >= 2 && e.Args[0] == "--bt-battery-test")
+        {
+            try
+            {
+                var lines = Task.Run(async () =>
+                {
+                    var report = new List<string>();
+                    const string aqs = "(System.Devices.Aep.ProtocolId:=\"{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\" OR System.Devices.Aep.ProtocolId:=\"{bb7bb05e-5972-42b5-94fc-76eaa7084d49}\") AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True";
+                    var eps = await global::Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(aqs,
+                        new[] { "System.Devices.Aep.ContainerId", "System.Devices.Aep.IsConnected" }, global::Windows.Devices.Enumeration.DeviceInformationKind.AssociationEndpoint);
+                    foreach (var d in eps)
+                    {
+                        var c = d.Properties.TryGetValue("System.Devices.Aep.ContainerId", out var g) && g is Guid id ? id : Guid.Empty;
+                        var connected = d.Properties.TryGetValue("System.Devices.Aep.IsConnected", out var v) && v is true;
+                        report.Add($"{d.Name} | connected={connected} | battery={await BluetoothWatcher.BatteryAsync(c)}");
+                    }
+                    return report;
+                }).GetAwaiter().GetResult();
+                File.WriteAllLines(e.Args[1], lines);
+            }
+            catch (Exception ex) { File.WriteAllText(e.Args[1], ex.ToString()); }
+            Shutdown();
+            return;
+        }
         // 개발·확인용: --pretend-version 0.9.0 — 지금 버전을 낮춰 보이게 해서 자동 업데이트 과정을 시험한다
         int pretendAt = Array.IndexOf(e.Args, "--pretend-version");
         if (pretendAt >= 0 && pretendAt + 1 < e.Args.Length && Version.TryParse(e.Args[pretendAt + 1], out var pretend))
