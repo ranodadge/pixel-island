@@ -56,7 +56,8 @@ public static class Installer
             $"\n\n설치 위치: {InstallDir}\n시작 메뉴와 바탕 화면에 바로가기를 만들어요. 관리자 권한은 필요 없어요.",
             AppName + " 설치", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
-    public static void RunInstall(bool quiet)
+    /// <summary>설치하고 새 설치본을 켠다. launchArgs: 새로 켜는 앱에 넘길 인자 (자동 업데이트 뒤에는 --updated).</summary>
+    public static void RunInstall(bool quiet, string? launchArgs = null)
     {
         try
         {
@@ -85,7 +86,7 @@ public static class Installer
             if (!quiet)
                 MessageBox.Show("설치했어요.\n\n시작 메뉴나 윈도우 검색에서 'Dynamic Island'를 찾아 실행할 수 있고, 바탕 화면에도 바로가기를 만들었어요.",
                     AppName, MessageBoxButton.OK, MessageBoxImage.Information);
-            Process.Start(new ProcessStartInfo(InstalledExe, quiet ? "" : "--editor") { UseShellExecute = false, WorkingDirectory = InstallDir });
+            Process.Start(new ProcessStartInfo(InstalledExe, launchArgs ?? (quiet ? "" : "--editor")) { UseShellExecute = false, WorkingDirectory = InstallDir });
         }
         catch (Exception ex)
         {

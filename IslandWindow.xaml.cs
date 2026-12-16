@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 
 namespace DynamicIsland;
@@ -38,6 +39,21 @@ public partial class IslandWindow : Window
     double last, hoverIn, hoverOut, peek, notifLeft, topOffset = 8, audioIdle = 10, controlRefresh, unlockLeft;
     double appliedW, appliedH, appliedR, appliedTop;
     int lastMinute = -1;
+    TimeSpan lastRenderTime;
+    bool transitioning;
+
+    /// <summary>화면(층) 하나가 나타나고 사라지는 진행 상태 — 흐림·크기·투명도를 함께 움직인다.</summary>
+    sealed class LayerAnim
+    {
+        public double P, Wait;
+        public bool On;
+        public readonly ScaleTransform Scale = new();
+        public readonly BlurEffect Blur = new() { Radius = 0, RenderingBias = RenderingBias.Performance };
+    }
+    readonly Dictionary<FrameworkElement, LayerAnim> layerAnims = new();
+
+    /// <summary>사용자가 섬을 만지고 있는지 (자동 업데이트로 앱을 다시 켜기 전에 확인한다).</summary>
+    public bool IsInteracting => hover || expanded || inputMode || listBusy || current != null || peek > 0;
     IslandNotification? current;
 
     public event Action? OpenEditorRequested;
@@ -389,6 +405,7 @@ public partial class IslandWindow : Window
     {
         if (on == hooked) return;
         hooked = on;
+        lastRenderTime = TimeSpan.Zero;
         if (on)
         {
             idleTimer.Stop();
@@ -404,8 +421,16 @@ public partial class IslandWindow : Window
     void OnFrame(object? sender, EventArgs e)
     {
         double now = clock.Elapsed.TotalSeconds;
-        if (hooked && now - last < 1 / 75.0) return; // 고주사율 모니터에서도 60fps 안팎으로만
-        double dt = Math.Min(0.05, now - last);
+        double dt;
+        if (e is RenderingEventArgs frame)
+        {
+            // 화면이 실제로 그려지는 시각(수직 동기)을 기준으로 움직여야 프레임마다 이동 거리가 고르게 나온다
+            if (frame.RenderingTime == lastRenderTime) return; // 한 프레임에 두 번 불리는 경우
+            dt = lastRenderTime > TimeSpan.Zero ? (frame.RenderingTime - lastRenderTime).TotalSeconds : now - last;
+            lastRenderTime = frame.RenderingTime;
+        }
+        else dt = now - last;
+        dt = Math.Clamp(dt, 0, 0.05);
         last = now;
         if (!IsVisible) return;
 
@@ -426,7 +451,7 @@ public partial class IslandWindow : Window
             bool typing = PasswordPanel.Visibility == Visibility.Visible;
             pinIdle = typing ? pinIdle + dt : 0;
             bool pinned = dragging || listBusy || inputMode || (typing && pinIdle < 60);
-            if (!pinned && hoverOut > (settings.ExpandOnHover ? 0.35 : 1.0))
+            if (!pinned && hoverOut > (settings.ExpandOnHover ? 0.3 : 1.0))
             {
                 expanded = false;
                 if (peek <= 0)
@@ -505,6 +530,14 @@ public partial class IslandWindow : Window
             Mode.Unlock => (200.0, 58.0),
             _ => (380.0, 92.0),
         };
+        bool compact = m is Mode.CompactIdle or Mode.CompactMedia;
+        // 마우스를 올리면 접힌 섬이 살짝 부풀어 "누를 수 있다"는 느낌을 준다 (Mac 노치 앱처럼)
+        if (compact && hover) { w += 10; h += 3; }
+
+        // 펼칠 땐 살짝 튕기며 커지고, 접을 땐 튕김 없이 차분하게 (iOS 다이내믹 아일랜드의 스프링 값과 비슷하게)
+        if (compact) { width.Configure(0.42, 0.9); height.Configure(0.42, 0.9); radius.Configure(0.42, 0.9); }
+        else { width.Configure(0.5, 0.74); height.Configure(0.5, 0.76); radius.Configure(0.5, 0.8); }
+        top.Configure(0.5, 1);
         width.Target = w;
         height.Target = h;
         radius.Target = Math.Max(3, theme.Roundness * Math.Min(h / 2, 40));
@@ -515,16 +548,20 @@ public partial class IslandWindow : Window
         top.Step(dt);
         ApplyGeometry();
 
-        bool compact = m is Mode.CompactIdle or Mode.CompactMedia;
-        SetLively(hover || !compact || Moving(width) || Moving(height) || Moving(top) || CompactLayer.Opacity < 0.99);
+        transitioning = false;
+        Transition(CompactLayer, compact, dt, true);
+        Transition(MediaLayer, m == Mode.Media, dt);
+        Transition(ControlLayer, m == Mode.Control, dt);
+        Transition(ListLayer, m == Mode.List, dt);
+        Transition(CalendarLayer, m == Mode.Calendar, dt);
+        Transition(UnlockLayer, m == Mode.Unlock, dt);
+        Transition(NotifLayer, m == Mode.Notif, dt);
 
-        Fade(CompactLayer, compact, dt);
-        Fade(MediaLayer, m == Mode.Media, dt);
-        Fade(ControlLayer, m == Mode.Control, dt);
-        Fade(ListLayer, m == Mode.List, dt);
-        Fade(CalendarLayer, m == Mode.Calendar, dt);
-        Fade(UnlockLayer, m == Mode.Unlock, dt);
-        Fade(NotifLayer, m == Mode.Notif, dt);
+        // 움직이는 것이 있으면 화면 주사율에 맞춰 그린다. 절약 모드일 때만 접힌 섬의 캐릭터·장식을 느긋하게 그린다.
+        bool saving = settings.PowerSaving == "Always" ||
+                      (settings.PowerSaving == "OnBattery" && SystemStats.HasBattery && !SystemStats.PluggedIn);
+        bool alive = Stage.HasActors || Particles.Active || playing;
+        SetLively(hover || !compact || transitioning || Moving(width) || Moving(height) || Moving(radius) || Moving(top) || (alive && !saving));
 
         int minute = DateTime.Now.Minute;
         if (minute != lastMinute)
@@ -567,7 +604,7 @@ public partial class IslandWindow : Window
         Particles.Tick(dt);
     }
 
-    static bool Moving(Spring s) => Math.Abs(s.Value - s.Target) > 0.2 || Math.Abs(s.Velocity) > 2;
+    static bool Moving(Spring s) => Math.Abs(s.Value - s.Target) > 0.05 || Math.Abs(s.Velocity) > 0.5;
 
     void UpdateCompact(bool hasMedia, bool inside)
     {
@@ -599,17 +636,51 @@ public partial class IslandWindow : Window
             Math.Max(0, r - bt), Math.Max(0, r - bt));
     }
 
-    static void Fade(FrameworkElement el, bool on, double dt)
+    /// <summary>
+    /// 화면 전환: 새 화면은 섬이 커지기 시작한 직후 흐릿하고 약간 작은 상태에서 또렷하게 떠오르고,
+    /// 이전 화면은 빠르게 흐려지며 사라진다. 접힌 화면은 반대로 조금 큰 상태에서 제자리로 내려앉는다.
+    /// </summary>
+    void Transition(FrameworkElement el, bool on, double dt, bool compactLayer = false)
     {
-        double target = on ? 1 : 0;
-        if (Math.Abs(el.Opacity - target) > 0.004)
-            el.Opacity += (target - el.Opacity) * Math.Min(1, dt * (on ? 9 : 16));
-        else if (el.Opacity != target) el.Opacity = target;
+        if (!layerAnims.TryGetValue(el, out var a))
+        {
+            a = new LayerAnim { P = el.Opacity, On = el.Opacity > 0.5 };
+            layerAnims[el] = a;
+            el.RenderTransform = a.Scale;
+            el.RenderTransformOrigin = new Point(0.5, compactLayer ? 0.5 : 0.3);
+        }
+
+        if (on != a.On)
+        {
+            // 방향이 바뀌는 순간 보이는 값이 튀지 않도록 진행도를 다시 맞춘다
+            double shown = Shown(a);
+            a.On = on;
+            a.P = on ? 1 - Math.Cbrt(1 - shown) : Math.Sqrt(shown);
+            a.Wait = on && shown < 0.05 ? (compactLayer ? 0.06 : 0.09) : 0;
+        }
+        if (a.Wait > 0) a.Wait -= dt;
+        else a.P = on ? Math.Min(1, a.P + dt / 0.34) : Math.Max(0, a.P - dt / 0.16);
+
+        double v = Shown(a);
+        el.Opacity = v;
+        double s = compactLayer ? 1 + 0.12 * (1 - v) : 0.9 + 0.1 * v;
+        a.Scale.ScaleX = a.Scale.ScaleY = s;
+        bool settled = v <= 0.001 || v >= 0.999;
+        if (settled) { if (el.Effect != null) el.Effect = null; }
+        else
+        {
+            a.Blur.Radius = 12 * (1 - v);
+            if (el.Effect == null) el.Effect = a.Blur;
+        }
+        if (!settled || a.Wait > 0) transitioning = true;
 
         el.IsHitTestVisible = on;
-        var vis = !on && el.Opacity < 0.01 ? Visibility.Collapsed : Visibility.Visible;
+        var vis = !on && v < 0.001 ? Visibility.Collapsed : Visibility.Visible;
         if (el.Visibility != vis) el.Visibility = vis;
     }
+
+    /// <summary>나타날 땐 빠르게 떠올랐다 천천히 자리 잡고(ease-out), 사라질 땐 처음부터 빠르게.</summary>
+    static double Shown(LayerAnim a) => a.On ? 1 - Math.Pow(1 - a.P, 3) : a.P * a.P;
 
     void UpdateClock()
     {

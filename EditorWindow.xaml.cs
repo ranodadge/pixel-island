@@ -47,8 +47,10 @@ public partial class EditorWindow : Window
         {
             Flush();
             notifications.StatusChanged -= OnNotificationStatus;
+            Updater.StatusChanged -= OnUpdateStatus;
         };
         notifications.StatusChanged += OnNotificationStatus;
+        Updater.StatusChanged += OnUpdateStatus;
 
         ThemeList.ItemsSource = ThemeStore.Themes;
         ThemeList.SelectedItem = ThemeStore.Active;
@@ -69,6 +71,8 @@ public partial class EditorWindow : Window
     {
         if (tab == "Settings") RenderTab();
     }
+
+    void OnUpdateStatus() => Dispatcher.BeginInvoke(() => { if (tab == "Settings") RenderTab(); });
 
     public void SelectTheme(Theme t)
     {
@@ -370,6 +374,28 @@ public partial class EditorWindow : Window
         Hint("음악이 재생되는 동안 스피커로 나가는 소리의 크기를 읽어서 비주얼라이저와 캐릭터 춤에 써요. 소리는 저장하거나 전송하지 않아요.");
         CheckRow("윈도우 시작 시 실행", Startup.Get, Startup.Set);
         Hint("켜 두면 컴퓨터를 켜고 로그인할 때 아일랜드가 자동으로 같이 켜져요.");
+        ChipsRow("부드러움", new[] { ("Never", "항상 부드럽게"), ("OnBattery", "배터리일 때 절약"), ("Always", "항상 절약") },
+            () => s.PowerSaving, v => s.PowerSaving = v);
+        Hint("섬과 캐릭터를 화면 주사율에 맞춰 Mac처럼 매끄럽게 그려요. 절약을 고르면 접혀 있을 때 캐릭터·장식을 느긋하게 그려 CPU와 배터리를 덜 써요. " +
+             "펼치고 접히는 움직임은 어느 쪽이든 항상 부드럽게 그려요.");
+
+        Header("업데이트");
+        Row("현재 버전", new TextBlock { Text = Updater.CurrentText });
+        CheckRow("자동 업데이트", () => s.AutoUpdate, v => s.AutoUpdate = v);
+        var updateButtons = new WrapPanel();
+        updateButtons.Children.Add(SmallButton("지금 확인", () => _ = Updater.CheckAsync(false)));
+        if (Updater.Available is { } available)
+            updateButtons.Children.Add(SmallButton($"v{available.Version.ToString(3)} 설치하기", () => _ = Updater.CheckAsync(true)));
+        updateButtons.Children.Add(SmallButton("릴리스 페이지", () =>
+        {
+            try { Process.Start(new ProcessStartInfo(Updater.ReleasesPage) { UseShellExecute = true }); } catch { }
+        }));
+        Row("", updateButtons);
+        if (Updater.Status.Length > 0)
+            Row("상태", new TextBlock { Text = Updater.Status, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 });
+        Hint("켜질 때마다, 그리고 켜 둔 채로 하루가 지나면 GitHub에 새 버전이 올라왔는지 확인해요. 자동 업데이트를 켜 두면 알아서 내려받아 설치하고 " +
+             "몇 초 뒤 새 버전으로 다시 켜져요(섬을 쓰는 중이면 끝날 때까지 기다려요). 끄면 새 버전이 나왔다고 섬에서 알려만 줘요. " +
+             "테마와 설정은 업데이트해도 그대로 남아요.");
 
         Header("앱 설치");
         Row("상태", new TextBlock

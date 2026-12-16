@@ -78,6 +78,15 @@ public class AppSettings
     public bool ShowStats { get; set; } = true;
     /// <summary>기본(접힌) 상태에서 배터리 잔량을 보여 줄지 (배터리가 있는 기기에서만).</summary>
     public bool ShowBattery { get; set; } = true;
+    /// <summary>
+    /// 접힌 섬을 그리는 빈도. Never: 항상 화면 주사율로 부드럽게, OnBattery: 배터리로 쓸 때만 아낌, Always: 항상 아낌.
+    /// (펼치고 접히는 움직임은 어느 쪽이든 항상 부드럽게 그린다)
+    /// </summary>
+    public string PowerSaving { get; set; } = "Never";
+    /// <summary>새 버전이 나오면 알아서 내려받아 설치할지.</summary>
+    public bool AutoUpdate { get; set; } = true;
+    /// <summary>마지막으로 업데이트를 확인한 때 (하루에 한 번 이상 확인하려고 기억해 둔다).</summary>
+    public DateTime? LastUpdateCheck { get; set; }
 }
 
 public static class Json

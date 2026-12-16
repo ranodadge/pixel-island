@@ -3,22 +3,34 @@ using System.Windows.Media;
 
 namespace DynamicIsland;
 
-/// <summary>살짝 튕기는 스프링 — 섬의 크기 변화에 쓴다.</summary>
+/// <summary>
+/// 섬의 크기 변화에 쓰는 스프링. Apple의 SwiftUI 스프링처럼 "반응 시간(response)"과
+/// "감쇠 비율(dampingFraction, 1이면 튕김 없음)"으로 성격을 정한다.
+/// 목표가 바뀌어도 지금 속도를 이어받아 움직임이 끊기지 않는다.
+/// </summary>
 public sealed class Spring
 {
     public double Value, Target, Velocity;
-    public double Stiffness = 260, Damping = 23;
+    public double Stiffness = 230, Damping = 22;
 
     public void Snap(double v) { Value = Target = v; Velocity = 0; }
 
+    public void Configure(double response, double dampingFraction)
+    {
+        double omega = 2 * Math.PI / response;
+        Stiffness = omega * omega;
+        Damping = 2 * dampingFraction * omega;
+    }
+
     public void Step(double dt)
     {
-        const int sub = 2;
-        dt /= sub;
+        // 프레임 간격이 들쭉날쭉해도 같은 궤적을 그리도록 1/480초 단위로 잘게 나눠 계산한다
+        int sub = Math.Max(1, (int)Math.Ceiling(dt * 480));
+        double h = dt / sub;
         for (int i = 0; i < sub; i++)
         {
-            Velocity += (-Stiffness * (Value - Target) - Damping * Velocity) * dt;
-            Value += Velocity * dt;
+            Velocity += (-Stiffness * (Value - Target) - Damping * Velocity) * h;
+            Value += Velocity * h;
         }
     }
 }
@@ -213,6 +225,9 @@ public sealed class ParticleLayer : FrameworkElement
     double time;
 
     public ParticleLayer() => IsHitTestVisible = false;
+
+    /// <summary>흩날리는 장식이 켜져 있는지.</summary>
+    public bool Active => items.Length > 0;
 
     Brush Shade(double alpha) => shades[Math.Clamp((int)(alpha * 15 + 0.5), 0, 15)];
 

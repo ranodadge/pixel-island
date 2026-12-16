@@ -47,6 +47,9 @@ public sealed class CharacterStage : FrameworkElement
     public float[] Levels = new float[8];
     public Brush EmoteBrush = Brushes.White;
 
+    /// <summary>지금 화면에서 움직이는 캐릭터(또는 공)가 있는지 — 있으면 섬을 매 프레임 그려야 부드럽다.</summary>
+    public bool HasActors => (actors.Count > 0 || ball != null) && (ActorsVisible || opacity > 0.01);
+
     /// <summary>"섬 위" 모드에서 캐릭터가 서 있으려면 섬 위로 필요한 높이.</summary>
     public double Headroom { get; private set; }
 

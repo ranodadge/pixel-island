@@ -106,6 +106,11 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // 개발·확인용: --pretend-version 0.9.0 — 지금 버전을 낮춰 보이게 해서 자동 업데이트 과정을 시험한다
+        int pretendAt = Array.IndexOf(e.Args, "--pretend-version");
+        if (pretendAt >= 0 && pretendAt + 1 < e.Args.Length && Version.TryParse(e.Args[pretendAt + 1], out var pretend))
+            Updater.Pretend = pretend;
+
         // 설치·제거: 시작 메뉴/바탕 화면 바로가기와 "설치된 앱" 등록 (Installer.cs)
         // 파일 이름에 Setup이 들어 있으면(DynamicIslandSetup.exe) 더블클릭만으로 설치하는 설치파일로 동작한다
         bool setup = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "").Contains("Setup", StringComparison.OrdinalIgnoreCase);
@@ -114,7 +119,7 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             bool quiet = e.Args.Contains("--quiet");
             if (e.Args.Contains("--uninstall")) Installer.RunUninstall(quiet);
-            else if (!setup || quiet || Installer.ConfirmSetup()) Installer.RunInstall(quiet);
+            else if (!setup || quiet || Installer.ConfirmSetup()) Installer.RunInstall(quiet, e.Args.Contains("--updated") ? "--updated" : null);
             Shutdown();
             return;
         }
@@ -167,6 +172,50 @@ public partial class App : Application
             };
             greet.Start();
         }
+
+        StartUpdates(e.Args.Contains("--startup"), e.Args.Contains("--updated"));
+    }
+
+    // ───────────────────────── 업데이트 ─────────────────────────
+
+    /// <summary>
+    /// 켜질 때마다 한 번(로그인 직후라면 인터넷이 잡히도록 1분 뒤), 그 뒤로는 한 시간마다 들여다보고
+    /// 마지막 확인에서 하루가 지났으면 다시 확인한다. 확인에 실패하면 한 시간 뒤 다시 시도한다.
+    /// </summary>
+    void StartUpdates(bool atLogin, bool justUpdated)
+    {
+        string? announced = null;
+        Updater.Found += r =>
+        {
+            // 자동 업데이트를 꺼 둔 경우엔 버전마다 한 번만 알려 준다
+            string v = r.Version.ToString(3);
+            if (ThemeStore.Settings.AutoUpdate && Installer.RunningInstalled || announced == v) return;
+            announced = v;
+            island?.Enqueue(new IslandNotification("Dynamic Island", $"새 버전 v{v}이 나왔어요", "테마 꾸미기 > 앱 설정 > 업데이트에서 설치할 수 있어요.", null));
+        };
+        Updater.Installing += r =>
+            island?.Enqueue(new IslandNotification("Dynamic Island", $"v{r.Version.ToString(3)}로 업데이트하는 중", "몇 초 뒤 새 버전으로 다시 켜져요.", null));
+
+        if (justUpdated)
+        {
+            island?.Enqueue(new IslandNotification("Dynamic Island", $"{Updater.CurrentText}로 업데이트했어요", "새 버전이 적용됐어요.", null));
+            var clean = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            clean.Tick += (_, _) => { clean.Stop(); Updater.CleanUp(); };
+            clean.Start();
+        }
+
+        bool checkedOnce = false;
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(atLogin ? 60 : 15) };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Interval = TimeSpan.FromHours(1);
+            if (checkedOnce && !Updater.Due) return;
+            checkedOnce = true;
+            // 개발 중인 빌드(설치본이 아닌 곳에서 켠 앱)는 확인만 하고 스스로 바꾸지 않는다
+            bool install = ThemeStore.Settings.AutoUpdate && Installer.RunningInstalled;
+            await Updater.CheckAsync(install, () => island?.IsInteracting != true);
+        };
+        timer.Start();
     }
 
     void OnSessionSwitch(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
