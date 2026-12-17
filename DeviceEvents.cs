@@ -267,3 +267,62 @@ public sealed class DownloadWatcher
 
     public void Stop() => watcher?.Dispose();
 }
+/// <summary>
+/// 인터넷이 끊기거나 다시 연결되는 순간을 알아챈다. 윈도우가 스스로 확인한 연결 상태(작업 표시줄의 지구본 아이콘과 같은 값)를 읽으므로
+/// 앱이 따로 인터넷에 접속해 보지는 않는다. 잠깐 흔들리는 상태는 몇 초 기다렸다가 다시 보고 판단한다.
+/// </summary>
+public sealed class InternetWatcher
+{
+    readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
+    bool? online;
+    int version;
+
+    /// <summary>(인터넷 됨, 연결 이름 — Wi-Fi 이름이나 "이더넷")</summary>
+    public event Action<bool, string>? Changed;
+
+    public static (bool online, string name) Read()
+    {
+        try
+        {
+            var profile = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
+            if (profile == null) return (false, "");
+            var level = profile.GetNetworkConnectivityLevel();
+            string name = profile.ProfileName ?? "";
+            try
+            {
+                if (profile.IsWlanConnectionProfile) name = profile.WlanConnectionProfileDetails?.GetConnectedSsid() ?? name;
+            }
+            catch { }
+            return (level == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess, name);
+        }
+        catch { return (true, ""); } // 읽지 못하면 끊겼다고 알리지 않는다
+    }
+
+    public void Start()
+    {
+        online = Read().online;
+        try { Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += OnStatus; }
+        catch (Exception ex) { App.Log(ex); }
+    }
+
+    public void Stop()
+    {
+        try { Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged -= OnStatus; } catch { }
+    }
+
+    void OnStatus(object? sender) => ui.BeginInvoke(async () =>
+    {
+        int v = ++version;
+        // 바로 판단하지 않고 3초, 10초 뒤에 다시 본다 (연결 직후 윈도우가 인터넷 확인을 끝내는 데 몇 초 걸린다)
+        foreach (int wait in new[] { 3000, 7000 })
+        {
+            await Task.Delay(wait);
+            if (v != version) return;
+            var (now, name) = Read();
+            if (now == online) continue;
+            online = now;
+            Changed?.Invoke(now, name);
+            return;
+        }
+    });
+}

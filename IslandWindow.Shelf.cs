@@ -37,6 +37,7 @@ public partial class IslandWindow
     void SaveShelf()
     {
         try { File.WriteAllText(ShelfPath, JsonSerializer.Serialize(shelf)); } catch { }
+        CleanShelfMade();
         UpdateShelfTile();
     }
 
@@ -134,6 +135,7 @@ public partial class IslandWindow
         foreach (var path in shelf.ToList()) ShelfItems.Children.Add(ShelfTileFor(path));
         ShelfEmpty.Visibility = shelf.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ShelfSub.Text = shelf.Count > 0 ? $"{shelf.Count}개" : "";
+        UpdateShelfActions();
         UpdateShelfTile();
     }
 

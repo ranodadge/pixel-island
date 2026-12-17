@@ -29,7 +29,7 @@ public partial class IslandWindow
             if (!text.Contains('.')) return null;
             text = "https://" + text;
         }
-        return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Host.Contains('.') ? uri.ToString() : null;
+        return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Host.Contains('.') && uri.Host.Any(char.IsLetter) ? uri.ToString() : null;
     }
 
     void AddFavorites(IEnumerable<string> items)
@@ -57,7 +57,57 @@ public partial class IslandWindow
         RenderLaunch();
     }
 
-    void LaunchAdd_Click(object sender, RoutedEventArgs e) => AddTypedFavorite();
+    void LaunchAdd_Click(object sender, RoutedEventArgs e)
+    {
+        if (calcResult != null) CopyCalc();
+        else AddTypedFavorite();
+    }
+
+    // ───────────────────────── 빠른 계산·변환 ─────────────────────────
+
+    QuickCalc.Result? calcResult;
+    int calcVersion;
+
+    void CalcRow_Click(object sender, MouseButtonEventArgs e) => CopyCalc();
+
+    void CopyCalc()
+    {
+        if (calcResult == null) return;
+        try { Clipboard.SetText(calcResult.Copy); } catch (Exception ex) { App.Log(ex); return; }
+        CalcHint.Text = "복사했어요";
+    }
+
+    void ShowCalc(QuickCalc.Result? r, string? waiting = null)
+    {
+        calcResult = r;
+        CalcRow.Visibility = r != null || waiting != null ? Visibility.Visible : Visibility.Collapsed;
+        CalcText.Text = r?.Display ?? waiting ?? "";
+        CalcText.Opacity = r != null ? 1 : 0.6;
+        CalcNote.Text = r?.Note ?? "";
+        CalcNote.Visibility = r?.Note != null ? Visibility.Visible : Visibility.Collapsed;
+        CalcHint.Text = r != null ? "Enter · 복사" : "";
+        LaunchAddBtn.Content = r != null ? "복사" : "추가";
+        System.Windows.Automation.AutomationProperties.SetName(LaunchAddBtn, r != null ? "계산 결과 복사" : "웹사이트 추가");
+    }
+
+    async void UpdateCalc()
+    {
+        int v = ++calcVersion;
+        string text = LaunchInput.Text;
+        var r = QuickCalc.Evaluate(text);
+        if (r != null || !QuickCalc.LooksLikeCurrency(text, out var from, out var to, out double amount))
+        {
+            ShowCalc(r);
+            return;
+        }
+        ShowCalc(null, "환율 불러오는 중…");
+        await Task.Delay(250); // 다 칠 때까지 잠깐 기다린다
+        if (v != calcVersion) return;
+        var money = await QuickCalc.CurrencyAsync(from, to, amount);
+        if (v != calcVersion) return;
+        if (money != null) ShowCalc(money);
+        else ShowCalc(null, "환율을 불러오지 못했어요");
+    }
 
     /// <summary>파일 고르기 창으로 앱·파일 추가. 바로가기(.lnk)는 바로가기 그대로 담는다.</summary>
     void LaunchPick_Click(object sender, RoutedEventArgs e)
@@ -91,12 +141,20 @@ public partial class IslandWindow
 
     void LaunchInput_MouseDown(object sender, MouseButtonEventArgs e) => SetInputMode(true, LaunchInput);
 
-    void LaunchInput_Changed(object sender, TextChangedEventArgs e) =>
+    void LaunchInput_Changed(object sender, TextChangedEventArgs e)
+    {
         LaunchPlaceholder.Visibility = LaunchInput.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateCalc();
+    }
 
     void LaunchInput_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) { AddTypedFavorite(); e.Handled = true; }
+        if (e.Key == Key.Enter)
+        {
+            if (calcResult != null) CopyCalc();
+            else AddTypedFavorite();
+            e.Handled = true;
+        }
         else if (e.Key == Key.Escape) { LaunchInput.Clear(); SetInputMode(false); e.Handled = true; }
     }
 

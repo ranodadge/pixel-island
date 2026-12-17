@@ -287,6 +287,17 @@
                                                Foreground="{DynamicResource SubBrush}"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="PickColorBtn" Style="{StaticResource IconBtn}" Content="&#xEF3C;" FontSize="13"
+                                            Width="28" Height="28" Margin="0,0,2,0" Click="PickColor_Click" ToolTip="화면에서 색 고르기"
+                                            AutomationProperties.Name="색 고르기"/>
+                                    <Button Style="{StaticResource IconBtn}" Width="28" Height="28" Margin="0,0,2,0" Click="HistoryOpen_Click"
+                                            ToolTip="알림 기록" AutomationProperties.Name="알림 기록 열기">
+                                        <Grid>
+                                            <TextBlock Text="&#xEA8F;" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Ellipse x:Name="HistoryDot" Width="7" Height="7" Fill="{DynamicResource AccentBrush}"
+                                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-4,0" Visibility="Collapsed"/>
+                                        </Grid>
+                                    </Button>
                                     <Button x:Name="BackToMusicBtn" Style="{StaticResource IconBtn}" Content="&#xE8D6;" FontSize="13"
                                             Width="28" Height="28" Margin="0,0,2,0" Click="BackToMusic_Click" ToolTip="음악으로 돌아가기"/>
                                     <Button Style="{StaticResource IconBtn}" Content="&#xE790;" FontSize="13"
@@ -610,6 +621,12 @@
                                     <WrapPanel x:Name="ShelfItems"/>
                                 </ScrollViewer>
                             </Grid>
+                            <WrapPanel x:Name="ShelfActions" Margin="0,8,0,0" Visibility="Collapsed">
+                                <Button x:Name="ShelfZipBtn" Style="{StaticResource ChipBtn}" Content="zip으로 묶기" Margin="0,0,6,0" Click="ShelfZip_Click"
+                                        ToolTip="선반의 파일·폴더를 zip 하나로 묶어 선반에 담아요" AutomationProperties.Name="선반 파일 zip으로 묶기"/>
+                                <Button x:Name="ShelfShrinkBtn" Style="{StaticResource ChipBtn}" Content="이미지 줄이기" Margin="0,0,6,0" Click="ShelfShrink_Click"
+                                        ToolTip="선반의 사진을 긴 변 1920px 이하로 줄여요 (원본은 그대로)" AutomationProperties.Name="선반 이미지 줄이기"/>
+                            </WrapPanel>
                             <TextBlock FontSize="11" Margin="4,8,4,0" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}"
                                        Text="파일을 섬으로 끌어오면 담기고, 여기서 다른 창으로 끌어가면 꺼내져요. 누르면 파일이 열려요."/>
                         </StackPanel>
@@ -640,6 +657,34 @@
                         </StackPanel>
                     </StackPanel>
 
+                    <!-- 알림 기록: 섬에 떴다 사라진 알림을 다시 본다 -->
+                    <StackPanel x:Name="HistoryLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="HistoryBody" Margin="14,12,14,14">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="ToolBack_Click" ToolTip="제어 센터로 돌아가기" AutomationProperties.Name="알림 기록 닫기"/>
+                                    <TextBlock Text="알림 기록" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock x:Name="HistorySub" FontSize="11" Margin="9,1,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SubBrush}"/>
+                                </StackPanel>
+                                <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" FontSize="12" Width="28" Height="28" Margin="0"
+                                        HorizontalAlignment="Right" Click="HistoryClear_Click" ToolTip="기록 지우기"
+                                        AutomationProperties.Name="알림 기록 지우기"/>
+                            </Grid>
+                            <TextBlock x:Name="HistoryEmpty" Text="아직 받은 알림이 없어요" FontSize="12" Margin="0,22,0,18"
+                                       HorizontalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                            <ScrollViewer x:Name="HistoryScroll" MaxHeight="300" Margin="0,6,0,0" Focusable="False"
+                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="HistoryItems"/>
+                            </ScrollViewer>
+                            <TextBlock FontSize="11" Margin="4,8,4,0" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}"
+                                       Text="앱을 켠 뒤 받은 알림을 최근 40개까지 보여 줘요 (껐다 켜면 지워져요). 누르면 그 앱이나 파일이 열려요."/>
+                        </StackPanel>
+                    </StackPanel>
+
                     <!-- 즐겨찾기: 자주 여는 앱·폴더·파일·웹사이트 -->
                     <StackPanel x:Name="LaunchLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
                                 Opacity="0" Visibility="Collapsed">
@@ -664,20 +709,35 @@
                                     <WrapPanel x:Name="LaunchItems"/>
                                 </ScrollViewer>
                             </Grid>
+                            <!-- 빠른 계산·변환 결과 -->
+                            <Border x:Name="CalcRow" CornerRadius="10" Margin="0,8,0,0" Padding="12,6" Visibility="Collapsed" Cursor="Hand"
+                                    Background="{DynamicResource TrackBrush}" MouseLeftButtonUp="CalcRow_Click" ToolTip="눌러서 결과 복사"
+                                    AutomationProperties.Name="계산 결과 복사">
+                                <Grid>
+                                    <StackPanel Margin="0,0,70,0">
+                                        <TextBlock x:Name="CalcText" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock x:Name="CalcNote" FontSize="10.5" Margin="0,1,0,0" Visibility="Collapsed"
+                                                   Foreground="{DynamicResource SubBrush}"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="CalcHint" Text="Enter · 복사" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SubBrush}"/>
+                                </Grid>
+                            </Border>
                             <Grid Height="32" Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Border CornerRadius="10" Background="{DynamicResource TrackBrush}"/>
-                                <TextBlock x:Name="LaunchPlaceholder" Text="웹사이트 주소 추가 (예: youtube.com)" FontSize="12.5" Margin="12,0,0,0"
+                                <TextBlock x:Name="LaunchPlaceholder" Text="계산·환율·단위 변환, 또는 웹사이트 주소" FontSize="12.5" Margin="12,0,0,0"
                                            IsHitTestVisible="False" VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
                                 <TextBox x:Name="LaunchInput" Background="Transparent" BorderThickness="0" FontSize="12.5" MaxLength="300"
                                          Padding="9,0" VerticalContentAlignment="Center"
                                          Foreground="{DynamicResource TextBrush}" CaretBrush="{DynamicResource TextBrush}"
                                          TextChanged="LaunchInput_Changed" KeyDown="LaunchInput_KeyDown"
-                                         PreviewMouseLeftButtonDown="LaunchInput_MouseDown" AutomationProperties.Name="웹사이트 주소 입력"/>
-                                <Button Grid.Column="1" Style="{StaticResource PillBtn}" Content="추가" Margin="8,0,0,0" Click="LaunchAdd_Click"
+                                         PreviewMouseLeftButtonDown="LaunchInput_MouseDown" AutomationProperties.Name="계산 또는 웹사이트 주소 입력"/>
+                                <Button x:Name="LaunchAddBtn" Grid.Column="1" Style="{StaticResource PillBtn}" Content="추가" Margin="8,0,0,0" Click="LaunchAdd_Click"
                                         AutomationProperties.Name="웹사이트 추가"/>
                             </Grid>
                             <Grid Margin="0,8,0,0">

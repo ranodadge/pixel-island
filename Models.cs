@@ -93,6 +93,8 @@ public class AppSettings
     public bool ClipboardHistory { get; set; } = true;
     /// <summary>재생 중인 곡의 가사를 찾아 보여 줄지 (곡 제목·가수를 lrclib.net에 물어본다).</summary>
     public bool ShowLyrics { get; set; } = true;
+    /// <summary>인터넷이 끊기거나 다시 연결되면 섬에 알릴지.</summary>
+    public bool NetworkToasts { get; set; } = true;
     /// <summary>화면을 캡처(Win+Shift+S 등)하면 섬에 미리보기를 띄울지.</summary>
     public bool CapturePreview { get; set; } = true;
     /// <summary>브라우저 다운로드가 끝나면 섬에 알릴지.</summary>

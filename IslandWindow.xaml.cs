@@ -13,7 +13,7 @@ namespace DynamicIsland;
 
 public partial class IslandWindow : Window
 {
-    enum Mode { CompactIdle, CompactMedia, Media, Control, List, Calendar, Timer, Shelf, Clip, Launch, Capture, Toast, Unlock, Notif }
+    enum Mode { CompactIdle, CompactMedia, Media, Control, List, Calendar, Timer, Shelf, Clip, Launch, History, Capture, Toast, Unlock, Notif }
 
     const double UnlockSeconds = 2.4;
 
@@ -128,7 +128,7 @@ public partial class IslandWindow : Window
         // 섬 위에서 휠을 굴리면 볼륨 조절
         PillHost.MouseWheel += (_, e) =>
         {
-            if (current != null || listPage != ListPage.None || calendarOpen || timerOpen || shelfOpen || clipOpen || launchOpen || captureLeft > 0) return;
+            if (current != null || listPage != ListPage.None || calendarOpen || timerOpen || shelfOpen || clipOpen || launchOpen || historyOpen || captureLeft > 0) return;
             system.SetVolume(system.Volume + e.Delta / 120.0 * 0.02);
             showControl = expanded = true;
             UpdateControl();
@@ -159,6 +159,7 @@ public partial class IslandWindow : Window
         PillHost.RenderTransform = shake; // 타이머가 끝나면 섬이 좌우로 흔들린다
         UpdateShelfTile();
         StartDeviceEvents();
+        StartInternetWatch();
         Closed += (_, _) => StopDeviceEvents();
 
         idleTimer.Tick += OnFrame;
@@ -373,7 +374,9 @@ public partial class IslandWindow : Window
 
     public void Enqueue(IslandNotification n)
     {
-        if (queue.Count > 8 || IsSnipToast(n)) return;
+        if (IsSnipToast(n)) return;
+        RememberNotification(n);
+        if (queue.Count > 8) return;
         queue.Enqueue(n);
         if (current == null) NextNotification();
     }
@@ -483,6 +486,7 @@ public partial class IslandWindow : Window
         if (!IsVisible) return;
 
         var settings = ThemeStore.Settings;
+        if (picking) hover = false; // 색을 고르는 동안은 섬을 접어 둔다 (덮인 섬은 마우스가 나간 걸 모를 수 있다)
         if (hover)
         {
             hoverIn += dt;
@@ -551,7 +555,7 @@ public partial class IslandWindow : Window
             : unlockLeft > 0 ? Mode.Unlock
             : captureLeft > 0 && !DragHovering ? Mode.Capture
             : open ? (!control ? Mode.Media : listPage != ListPage.None ? Mode.List : calendarOpen ? Mode.Calendar
-                      : timerOpen ? Mode.Timer : shelfOpen ? Mode.Shelf : clipOpen ? Mode.Clip : launchOpen ? Mode.Launch : Mode.Control)
+                      : timerOpen ? Mode.Timer : shelfOpen ? Mode.Shelf : clipOpen ? Mode.Clip : launchOpen ? Mode.Launch : historyOpen ? Mode.History : Mode.Control)
             : toastLeft > 0 ? Mode.Toast
             : hasMedia ? Mode.CompactMedia : Mode.CompactIdle;
 
@@ -570,7 +574,7 @@ public partial class IslandWindow : Window
         TickStats(dt);
         if (m == Mode.List) TickList(dt);
         if (m == Mode.Calendar) UpdateCalendarHeight();
-        if (m is Mode.Timer or Mode.Shelf or Mode.Clip or Mode.Launch) UpdateToolHeights();
+        if (m is Mode.Timer or Mode.Shelf or Mode.Clip or Mode.Launch or Mode.History) UpdateToolHeights();
         TickLyrics();
 
         // 기본 상태의 폭은 내용(시계 + 리소스 + 배터리)에 맞춘다. "섬 안" 모드는 캐릭터가 놀 자리를 더 준다.
@@ -586,6 +590,7 @@ public partial class IslandWindow : Window
             Mode.Shelf => (380.0, shelfHeight),
             Mode.Clip => (380.0, clipHeight),
             Mode.Launch => (380.0, launchHeight),
+            Mode.History => (380.0, historyHeight),
             Mode.Capture => (380.0, 132.0),
             Mode.Toast => (toastWidth, 40.0),
             Mode.Control => (380.0, ControlHeight),
@@ -624,6 +629,7 @@ public partial class IslandWindow : Window
         Transition(ShelfLayer, m == Mode.Shelf, dt);
         Transition(ClipLayer, m == Mode.Clip, dt);
         Transition(LaunchLayer, m == Mode.Launch, dt);
+        Transition(HistoryLayer, m == Mode.History, dt);
         Transition(CaptureLayer, m == Mode.Capture, dt);
         Transition(ToastLayer, m == Mode.Toast, dt, true);
         PrivacyDots.Opacity = CompactLayer.Opacity;

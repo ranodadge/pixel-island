@@ -121,6 +121,29 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // 개발·확인용: --calc-test 결과파일 — 빠른 계산·환율·인터넷 상태를 시험한다
+        if (e.Args.Length >= 2 && e.Args[0] == "--calc-test")
+        {
+            var report = new List<string>();
+            string[] inputs =
+            {
+                "12*3.5", "200*15%", "(3+4)^2", "2(3+4)", "1,000/8", "√16+1", "10/3", "youtube.com", "1.5", "3x4",
+                "5km", "70kg", "100파운드", "30도", "86f", "6ft", "180cm in", "32평", "1.5GB", "90분", "3일 시간", "2 mi km",
+                "100달러", "5만원", "1000엔", "$100 엔", "50 eur to usd", "100 usd", "10000원 달러",
+            };
+            foreach (var input in inputs)
+            {
+                var r = QuickCalc.Evaluate(input);
+                if (r == null && QuickCalc.LooksLikeCurrency(input, out var from, out var to, out double amount))
+                    r = Task.Run(() => QuickCalc.CurrencyAsync(from, to, amount)).GetAwaiter().GetResult();
+                report.Add($"{input,-16} => {(r == null ? "(none)" : r.Display + " | copy=" + r.Copy + (r.Note != null ? " | " + r.Note : ""))}");
+            }
+            var (online, name) = InternetWatcher.Read();
+            report.Add($"internet: online={online} name={(name.Length > 0 ? "(set)" : "(empty)")}");
+            File.WriteAllLines(e.Args[1], report);
+            Shutdown();
+            return;
+        }
         // 개발·확인용: --bt-battery-test 결과파일 — 페어링된 블루투스 기기마다 배터리 잔량을 읽어 본다
         if (e.Args.Length >= 2 && e.Args[0] == "--bt-battery-test")
         {

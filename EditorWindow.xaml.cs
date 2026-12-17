@@ -430,6 +430,8 @@ public partial class EditorWindow : Window
         CheckRow("충전·블루투스 연결 알림", () => s.DeviceToasts, v => s.DeviceToasts = v);
         Hint("충전기를 꽂거나 빼면, 블루투스 이어폰·키보드 등이 연결되거나 끊기면 섬이 잠깐 늘어나 알려 줘요. " +
              "배터리 잔량을 윈도우에 알려 주는 기기는 잔량도 함께 보여요(제어 센터의 블루투스 칸에도 나와요).");
+        CheckRow("인터넷 끊김 알림", () => s.NetworkToasts, v => s.NetworkToasts = v);
+        Hint("인터넷이 끊기거나 다시 연결되면 알려 줘요. 윈도우가 이미 확인한 연결 상태를 읽기만 해요.");
         CheckRow("화면 캡처 미리보기", () => s.CapturePreview, v => s.CapturePreview = v);
         Hint("Win+Shift+S나 PrtSc로 화면을 캡처하면 섬에 미리보기가 떠요. 누르면 열리고, 끌면 다른 창으로 옮겨지고, 저장(사진\\Screenshots)하거나 선반에 담을 수 있어요.");
         CheckRow("다운로드 완료 알림", () => s.DownloadToasts, v => s.DownloadToasts = v);

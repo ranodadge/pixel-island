@@ -49,6 +49,8 @@ public partial class IslandWindow
         shelfOpen = which == "shelf";
         clipOpen = which == "clip";
         launchOpen = which == "launch";
+        historyOpen = which == "history";
+        if (historyOpen) RenderHistory();
         showControl = expanded = true;
         if (launchOpen) RenderLaunch();
         if (timerOpen) RenderTimer();
@@ -63,7 +65,7 @@ public partial class IslandWindow
             launchClosedAt = Now;
             if (LaunchInput.IsKeyboardFocusWithin) SetInputMode(false);
         }
-        timerOpen = shelfOpen = clipOpen = launchOpen = false;
+        timerOpen = shelfOpen = clipOpen = launchOpen = historyOpen = false;
     }
 
     // ───────────────────────── 동작 ─────────────────────────
@@ -312,5 +314,6 @@ public partial class IslandWindow
         if (ShelfLayer.Visibility == Visibility.Visible && ShelfBody.DesiredSize.Height > 0) shelfHeight = Math.Clamp(ShelfBody.DesiredSize.Height, 160, 380);
         if (ClipLayer.Visibility == Visibility.Visible && ClipBody.DesiredSize.Height > 0) clipHeight = Math.Clamp(ClipBody.DesiredSize.Height, 120, 380);
         if (LaunchLayer.Visibility == Visibility.Visible && LaunchBody.DesiredSize.Height > 0) launchHeight = Math.Clamp(LaunchBody.DesiredSize.Height, 160, 400);
+        if (HistoryLayer.Visibility == Visibility.Visible && HistoryBody.DesiredSize.Height > 0) historyHeight = Math.Clamp(HistoryBody.DesiredSize.Height, 120, 420);
     }
 }
