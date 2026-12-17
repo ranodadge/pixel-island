@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace DynamicIsland;
 
-/// <summary>CPU·메모리 사용량과 배터리 상태. 가벼운 시스템 호출 세 번이라 1초에 한 번씩 화면 스레드에서 읽어도 된다.</summary>
+/// <summary>CPU·메모리·네트워크 사용량과 배터리 상태. 네트워크 장치 목록 읽기가 느릴 수 있어서 Update는 화면 스레드 밖에서 부른다.</summary>
 public static class SystemStats
 {
     static ulong lastIdle, lastTotal;

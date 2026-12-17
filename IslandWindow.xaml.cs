@@ -49,6 +49,8 @@ public partial class IslandWindow : Window
         public bool On;
         public readonly ScaleTransform Scale = new();
         public readonly BlurEffect Blur = new() { Radius = 0, RenderingBias = RenderingBias.Performance };
+        // 바뀌는 동안에는 화면을 그림 한 장으로 저장해 두고 흐림·크기만 바꾼다 (글자·아이콘을 프레임마다 다시 그리지 않도록)
+        public readonly BitmapCache Cache = new() { RenderAtScale = 1 };
     }
     readonly Dictionary<FrameworkElement, LayerAnim> layerAnims = new();
 
@@ -63,6 +65,7 @@ public partial class IslandWindow : Window
     public IslandWindow(MediaService media, NotificationService notifications, AudioLevelService audio, SystemControlService system)
     {
         InitializeComponent();
+        SmoothScroll.AttachAll(this);
         this.media = media;
         this.audio = audio;
         this.system = system;
@@ -482,6 +485,21 @@ public partial class IslandWindow : Window
         else dt = now - last;
         dt = Math.Clamp(dt, 0, 0.05);
         last = now;
+        long perfStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { FrameCore(now, dt); }
+        finally
+        {
+            if (PerfLog != null)
+                PerfLog.WriteLine($"{now:0.0000}\t{dt * 1000:0.00}\t{System.Diagnostics.Stopwatch.GetElapsedTime(perfStart).TotalMilliseconds:0.00}\t{mode}\t{width.Value:0.0}\t{height.Value:0.0}");
+        }
+    }
+
+    /// <summary>개발·확인용: 환경 변수 DYNAMICISLAND_PERF에 파일 경로를 주면 프레임마다 (시각, 간격, 계산 시간, 모드, 크기)를 적는다.</summary>
+    static readonly System.IO.StreamWriter? PerfLog = Environment.GetEnvironmentVariable("DYNAMICISLAND_PERF") is { Length: > 0 } p
+        ? new System.IO.StreamWriter(p, false) { AutoFlush = true } : null;
+
+    void FrameCore(double now, double dt)
+    {
         TickTimer(dt); // 섬이 숨어 있어도(전체 화면) 타이머는 끝나야 한다
         if (!IsVisible) return;
 
@@ -749,11 +767,16 @@ public partial class IslandWindow : Window
         double s = compactLayer ? 1 + 0.12 * (1 - v) : 0.9 + 0.1 * v;
         a.Scale.ScaleX = a.Scale.ScaleY = s;
         bool settled = v <= 0.001 || v >= 0.999;
-        if (settled) { if (el.Effect != null) el.Effect = null; }
+        if (settled)
+        {
+            if (el.Effect != null) el.Effect = null;
+            if (el.CacheMode != null) el.CacheMode = null; // 멈춘 뒤에는 원래 선명도로 그린다
+        }
         else
         {
             a.Blur.Radius = 12 * (1 - v);
             if (el.Effect == null) el.Effect = a.Blur;
+            if (el.CacheMode == null) el.CacheMode = a.Cache;
         }
         if (!settled || a.Wait > 0) transitioning = true;
 

@@ -209,6 +209,61 @@ public sealed class IslandSlider : FrameworkElement
     }
 }
 
+/// <summary>
+/// 휠로 목록을 굴릴 때 한 칸씩 뚝뚝 건너뛰지 않고 미끄러지듯 움직이게 한다 (Mac처럼).
+/// 빨리 여러 번 굴리면 목표 위치만 늘어나고, 움직임은 끊기지 않고 이어진다.
+/// </summary>
+public static class SmoothScroll
+{
+    sealed class State { public double Target; public bool Running; public TimeSpan Last; }
+
+    /// <summary>root 아래의 모든 ScrollViewer에 붙인다.</summary>
+    public static void AttachAll(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is not DependencyObject d) continue;
+            if (d is System.Windows.Controls.ScrollViewer sv) Attach(sv);
+            AttachAll(d);
+        }
+    }
+
+    public static void Attach(System.Windows.Controls.ScrollViewer sv)
+    {
+        var s = new State();
+        EventHandler? tick = null;
+        tick = (_, e) =>
+        {
+            var now = ((RenderingEventArgs)e).RenderingTime;
+            if (now == s.Last) return;
+            double dt = s.Last == TimeSpan.Zero ? 1 / 60.0 : Math.Clamp((now - s.Last).TotalSeconds, 0, 0.05);
+            s.Last = now;
+            double target = Math.Clamp(s.Target, 0, sv.ScrollableHeight);
+            double diff = target - sv.VerticalOffset;
+            if (Math.Abs(diff) < 0.5 || !sv.IsVisible)
+            {
+                sv.ScrollToVerticalOffset(target);
+                s.Running = false;
+                CompositionTarget.Rendering -= tick;
+                return;
+            }
+            // 남은 거리를 일정 비율씩 줄여 나간다: 처음엔 빠르고 끝에선 살며시 멈춘다 (약 0.25초)
+            sv.ScrollToVerticalOffset(sv.VerticalOffset + diff * (1 - Math.Exp(-dt * 15)));
+        };
+        sv.PreviewMouseWheel += (_, e) =>
+        {
+            if (sv.ScrollableHeight <= 0) return; // 굴릴 게 없으면 원래 동작에 맡긴다
+            if (!s.Running) s.Target = sv.VerticalOffset;
+            s.Target = Math.Clamp(s.Target - e.Delta / 120.0 * 52, 0, sv.ScrollableHeight);
+            e.Handled = true;
+            if (s.Running) return;
+            s.Running = true;
+            s.Last = TimeSpan.Zero;
+            CompositionTarget.Rendering += tick;
+        };
+    }
+}
+
 /// <summary>섬 안에 흩날리는 장식 (별, 눈, 꽃잎, 하트, 방울).</summary>
 public sealed class ParticleLayer : FrameworkElement
 {

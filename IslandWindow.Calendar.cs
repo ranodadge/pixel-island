@@ -18,14 +18,22 @@ public partial class IslandWindow
 
     // ───────────────────────── 컴퓨터 상태 ─────────────────────────
 
+    bool statsBusy;
+
     void TickStats(double dt)
     {
         statsTimer += dt;
-        if (statsTimer < 1) return;
+        if (statsTimer < 1 || statsBusy) return;
         statsTimer = 0;
-        SystemStats.Update();
-        CheckCharging();
-        UpdateStats();
+        statsBusy = true;
+        // 네트워크 장치 목록을 읽는 데 수십 ms가 걸릴 수 있다 (가상 어댑터가 많은 PC).
+        // 화면 스레드에서 하면 1초마다 프레임이 끊기므로 다른 스레드에서 읽고, 화면 갱신만 여기서 한다.
+        Task.Run(SystemStats.Update).ContinueWith(_ => Dispatcher.InvokeAsync(() =>
+        {
+            statsBusy = false;
+            CheckCharging();
+            UpdateStats();
+        }));
     }
 
     void UpdateStats()
