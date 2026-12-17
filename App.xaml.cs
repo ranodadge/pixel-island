@@ -259,9 +259,32 @@ public partial class App : Application
         Updater.Installing += r =>
             island?.Enqueue(new IslandNotification("Dynamic Island", $"v{r.Version.ToString(3)}로 업데이트하는 중", "몇 초 뒤 새 버전으로 다시 켜져요.", null));
 
+        // 새 버전으로 처음 켜졌으면(자동 업데이트, 또는 예전 버전 위에 직접 설치) 바뀐 점을 짧게 보여 준다
+        string version = Updater.Current.ToString(3);
+        string? seen = ThemeStore.Settings.LastSeenVersion;
+        bool newer = seen != null && Version.TryParse(seen, out var seenVersion) && seenVersion < Updater.Current;
+        if (seen != version && Updater.Pretend == null)
+        {
+            ThemeStore.Settings.LastSeenVersion = version;
+            ThemeStore.SaveSettings();
+        }
+        if (justUpdated || newer)
+        {
+            bool shown = false;
+            island?.Enqueue(new IslandNotification("Dynamic Island", $"{Updater.CurrentText}로 업데이트했어요", "눌러서 새로운 기능 보기", null, 6)
+            {
+                OnClick = () => { shown = true; island?.ShowWhatsNew(); },
+            });
+            var whatsNew = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(7.5) };
+            whatsNew.Tick += (_, _) =>
+            {
+                whatsNew.Stop();
+                if (!shown && island?.IsInteracting != true) island?.ShowWhatsNew(12);
+            };
+            whatsNew.Start();
+        }
         if (justUpdated)
         {
-            island?.Enqueue(new IslandNotification("Dynamic Island", $"{Updater.CurrentText}로 업데이트했어요", "새 버전이 적용됐어요.", null));
             var clean = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             clean.Tick += (_, _) => { clean.Stop(); Updater.CleanUp(); };
             clean.Start();

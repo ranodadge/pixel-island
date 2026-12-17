@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:DynamicIsland"
         Title="Dynamic Island"
-        Width="460" Height="480"
+        Width="540" Height="480"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False"
         ResizeMode="NoResize"
@@ -174,11 +174,12 @@
             <Setter Property="Background" Value="{DynamicResource TrackBrush}"/>
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Margin" Value="3,0"/>
+            <Setter Property="Margin" Value="3"/>
+            <Setter Property="Height" Value="46"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" Height="46" RenderTransformOrigin="0.5,0.5">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -222,6 +223,10 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <!-- 빠른 설정 칸 (다크 모드, 야간 조명, 방해 금지, 전원 모드) — 켜지면 코드에서 강조색으로 칠한다 -->
+        <Style x:Key="QuickBtn" TargetType="Button" BasedOn="{StaticResource TileBtn}">
+            <Setter Property="Height" Value="34"/>
         </Style>
     </Window.Resources>
 
@@ -268,8 +273,21 @@
                                 <TextBlock x:Name="TimerChipText" FontSize="12.5" FontWeight="SemiBold" Margin="4,0,0,0" VerticalAlignment="Center"
                                            Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource AccentBrush}"/>
                             </StackPanel>
+                            <!-- 메모에서 고정한 한 줄 -->
+                            <StackPanel x:Name="NoteChip" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,11,0" Visibility="Collapsed">
+                                <TextBlock Text="&#xE718;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                                <TextBlock x:Name="NoteChipText" FontSize="12" Margin="4,0,0,0" MaxWidth="118" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                            </StackPanel>
                             <TextBlock x:Name="ClockText" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextBrush}"/>
+                            <!-- 날씨: 도트 아이콘 + 기온 -->
+                            <StackPanel x:Name="WeatherChip" Orientation="Horizontal" VerticalAlignment="Center" Margin="9,0,0,0" Visibility="Collapsed">
+                                <Image x:Name="WeatherChipIcon" Width="16" Height="16" RenderOptions.BitmapScalingMode="NearestNeighbor" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="WeatherChipText" FontSize="12" Margin="3,0,0,0" VerticalAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextBrush}"/>
+                            </StackPanel>
                             <StackPanel x:Name="StatsPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="11,0,0,0">
                                 <TextBlock Text="CPU" FontSize="9" FontWeight="SemiBold" Margin="0,1,3,0" VerticalAlignment="Center"
                                            Foreground="{DynamicResource SubBrush}"/>
@@ -385,7 +403,7 @@
                     <!-- 펼친 상태: 제어 센터 (Wi-Fi, 블루투스, 볼륨, 밝기 + 재생 중이면 미니 플레이어) -->
                     <StackPanel x:Name="ControlLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Opacity="0" Visibility="Collapsed">
-                        <StackPanel Margin="16,14,16,12">
+                        <StackPanel x:Name="ControlBody" Margin="16,14,16,12">
 
                             <Grid Height="26">
                                 <!-- 시계·날짜를 누르면 캘린더가 열린다 -->
@@ -440,8 +458,8 @@
                                 </Grid>
                             </Grid>
 
-                            <!-- 앱 바로가기: 타이머 / 파일 선반 / 클립보드 / 캘린더 -->
-                            <UniformGrid Columns="5" Margin="-3,10,-3,0">
+                            <!-- 앱 바로가기 (두 줄): 즐겨찾기 / 타이머 / 선반 / 클립보드 / 캘린더 / 메모 / 날씨 / 드라이브 -->
+                            <UniformGrid Columns="4" Margin="-3,7,-3,-3">
                                 <Button x:Name="LaunchTile" Style="{StaticResource TileBtn}" Click="LaunchTile_Click" AutomationProperties.Name="즐겨찾기 열기">
                                     <StackPanel>
                                         <TextBlock Text="&#xE734;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
@@ -471,6 +489,28 @@
                                     <StackPanel>
                                         <TextBlock Text="&#xE787;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
                                         <TextBlock Text="캘린더" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="NotesTile" Style="{StaticResource TileBtn}" Click="NotesTile_Click" AutomationProperties.Name="메모 열기">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE70B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="NotesTileText" Text="메모" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="WeatherTile" Style="{StaticResource TileBtn}" Click="WeatherTile_Click" AutomationProperties.Name="날씨 열기">
+                                    <StackPanel>
+                                        <Grid Height="18" HorizontalAlignment="Center">
+                                            <TextBlock x:Name="WeatherTileGlyph" Text="&#xE753;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Image x:Name="WeatherTileIcon" Width="18" Height="18" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                        </Grid>
+                                        <TextBlock x:Name="WeatherTileText" Text="날씨" FontSize="10.5" Margin="0,1,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="DrivesTile" Style="{StaticResource TileBtn}" Click="DrivesTile_Click" AutomationProperties.Name="드라이브 열기">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE88E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="DrivesTileText" Text="드라이브" FontSize="10.5" Margin="0,3,0,0" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </UniformGrid>
@@ -522,6 +562,38 @@
                                     </Grid>
                                 </Border>
                             </Grid>
+
+                            <!-- 빠른 설정 -->
+                            <UniformGrid Columns="4" Margin="-3,5,-3,-3">
+                                <Button x:Name="DarkTile" Style="{StaticResource QuickBtn}" Click="DarkTile_Click" ToolTip="앱과 윈도우를 어두운 색으로"
+                                        AutomationProperties.Name="다크 모드">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE793;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="다크 모드" FontSize="10.5" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="NightTile" Style="{StaticResource QuickBtn}" Click="NightTile_Click" ToolTip="화면을 따뜻한 색으로 (야간 조명)"
+                                        AutomationProperties.Name="야간 조명">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xF08C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="야간 조명" FontSize="10.5" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="DndTile" Style="{StaticResource QuickBtn}" Click="DndTile_Click" ToolTip="알림 소리와 배너 끄기 (방해 금지)"
+                                        AutomationProperties.Name="방해 금지">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE708;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock Text="방해 금지" FontSize="10.5" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="PowerTile" Style="{StaticResource QuickBtn}" Click="PowerTile_Click" ToolTip="누를 때마다 절약 → 균형 → 성능"
+                                        AutomationProperties.Name="전원 모드">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xEC48;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="PowerTileText" Text="전원" FontSize="10.5" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </UniformGrid>
 
                             <Grid Height="30" Margin="0,8,0,0">
                                 <local:IslandSlider x:Name="VolumeSlider"/>
@@ -862,6 +934,171 @@
                         </StackPanel>
                     </StackPanel>
 
+                    <!-- 빠른 메모 -->
+                    <StackPanel x:Name="NotesLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="NotesBody" Margin="14,12,14,14">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="ToolBack_Click" ToolTip="제어 센터로 돌아가기" AutomationProperties.Name="메모 닫기"/>
+                                    <TextBlock Text="메모" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock x:Name="NotesSub" FontSize="11" Margin="9,1,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SubBrush}"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="NotesEmpty" Text="떠오른 생각을 바로 적어 두세요" FontSize="12" Margin="0,18,0,14"
+                                       HorizontalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                            <ScrollViewer x:Name="NotesScroll" MaxHeight="232" Margin="0,6,0,0" Focusable="False"
+                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="NotesItems"/>
+                            </ScrollViewer>
+                            <Grid MinHeight="32" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border CornerRadius="10" Background="{DynamicResource TrackBrush}"/>
+                                <TextBlock x:Name="NotesPlaceholder" Text="메모 쓰기 (Shift+Enter 줄 바꿈)" FontSize="12.5" Margin="12,0,0,0" IsHitTestVisible="False"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                                <TextBox x:Name="NotesInput" Background="Transparent" BorderThickness="0" FontSize="12.5" MaxLength="500"
+                                         Padding="9,7" VerticalContentAlignment="Center" TextWrapping="Wrap" MaxHeight="84"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Foreground="{DynamicResource TextBrush}" CaretBrush="{DynamicResource TextBrush}"
+                                         TextChanged="NotesInput_Changed" PreviewKeyDown="NotesInput_KeyDown"
+                                         PreviewMouseLeftButtonDown="NotesInput_MouseDown" AutomationProperties.Name="메모 입력"/>
+                                <Button Grid.Column="1" Style="{StaticResource PillBtn}" Content="추가" Margin="8,0,0,0" Height="32" VerticalAlignment="Bottom"
+                                        Click="NotesAdd_Click" AutomationProperties.Name="메모 추가"/>
+                            </Grid>
+                            <TextBlock FontSize="11" Margin="4,8,4,0" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}"
+                                       Text="누르면 복사돼요. 핀을 누르면 접힌 섬에 한 줄로 보여요."/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- USB · 외장 디스크 -->
+                    <StackPanel x:Name="DrivesLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="DrivesBody" Margin="14,12,14,14">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="ToolBack_Click" ToolTip="제어 센터로 돌아가기" AutomationProperties.Name="드라이브 닫기"/>
+                                    <TextBlock Text="USB · 외장 디스크" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock x:Name="DrivesSub" FontSize="11" Margin="9,1,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SubBrush}"/>
+                                </StackPanel>
+                                <Button Style="{StaticResource IconBtn}" Content="&#xE72C;" FontSize="12" Width="28" Height="28" Margin="0"
+                                        HorizontalAlignment="Right" Click="DrivesRefresh_Click" ToolTip="새로 고침" AutomationProperties.Name="드라이브 새로 고침"/>
+                            </Grid>
+                            <TextBlock x:Name="DrivesEmpty" Text="꽂혀 있는 USB나 외장 디스크가 없어요" FontSize="12" Margin="0,20,0,16"
+                                       HorizontalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                            <StackPanel x:Name="DrivesItems" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="DrivesNote" FontSize="11" Margin="4,8,4,0" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}"
+                                       Text="'꺼내기'를 누른 뒤 사라지면 뽑아도 돼요. 쓰는 중인 파일이 있으면 윈도우가 막아요."/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 날씨 -->
+                    <StackPanel x:Name="WeatherLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="WeatherBody" Margin="14,12,14,14">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,64,0">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="ToolBack_Click" ToolTip="제어 센터로 돌아가기" AutomationProperties.Name="날씨 닫기"/>
+                                    <TextBlock x:Name="WeatherTitle" Text="날씨" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock x:Name="WeatherSub" FontSize="11" Margin="9,1,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SubBrush}"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE721;" FontSize="12" Width="28" Height="28" Margin="0,0,2,0"
+                                            Click="WeatherSearch_Click" ToolTip="지역 바꾸기" AutomationProperties.Name="날씨 지역 바꾸기"/>
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72C;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="WeatherRefresh_Click" ToolTip="새로 고침" AutomationProperties.Name="날씨 새로 고침"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel x:Name="WeatherReportPanel">
+                                <Grid Margin="4,8,4,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Image x:Name="WeatherBigIcon" Width="56" Height="56" RenderOptions.BitmapScalingMode="NearestNeighbor" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="WeatherTemp" FontSize="34" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                                   Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock x:Name="WeatherDesc" FontSize="12" Margin="2,-2,0,0" Foreground="{DynamicResource SubBrush}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock x:Name="WeatherHiLo" FontSize="12.5" HorizontalAlignment="Right" Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock x:Name="WeatherFeels" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Right" Foreground="{DynamicResource SubBrush}"/>
+                                        <TextBlock x:Name="WeatherMore" FontSize="11" Margin="0,2,0,0" HorizontalAlignment="Right" Foreground="{DynamicResource SubBrush}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Border CornerRadius="12" Margin="0,12,0,0" Padding="2,6" Background="{DynamicResource TrackBrush}">
+                                    <UniformGrid x:Name="WeatherHours" Rows="1"/>
+                                </Border>
+                                <StackPanel x:Name="WeatherDays" Margin="4,8,4,0"/>
+                            </StackPanel>
+
+                            <!-- 지역 찾기 -->
+                            <StackPanel x:Name="WeatherSearchPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                                <Grid Height="32">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border CornerRadius="10" Background="{DynamicResource TrackBrush}"/>
+                                    <TextBlock x:Name="WeatherPlaceholder" Text="도시 이름 (예: 서울, 부산, Tokyo)" FontSize="12.5" Margin="12,0,0,0" IsHitTestVisible="False"
+                                               VerticalAlignment="Center" Foreground="{DynamicResource SubBrush}"/>
+                                    <TextBox x:Name="WeatherInput" Background="Transparent" BorderThickness="0" FontSize="12.5" MaxLength="60"
+                                             Padding="9,0" VerticalContentAlignment="Center"
+                                             Foreground="{DynamicResource TextBrush}" CaretBrush="{DynamicResource TextBrush}"
+                                             TextChanged="WeatherInput_Changed" KeyDown="WeatherInput_KeyDown"
+                                             PreviewMouseLeftButtonDown="WeatherInput_MouseDown" AutomationProperties.Name="날씨 지역 입력"/>
+                                    <Button Grid.Column="1" Style="{StaticResource PillBtn}" Content="찾기" Margin="8,0,0,0" Click="WeatherFind_Click"
+                                            AutomationProperties.Name="지역 찾기"/>
+                                </Grid>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Style="{StaticResource ChipBtn}" Content="현재 위치 쓰기" Margin="0" Click="WeatherHere_Click"
+                                            ToolTip="윈도우 위치 서비스로 지금 있는 곳을 찾아요" AutomationProperties.Name="현재 위치로 날씨 보기"/>
+                                </WrapPanel>
+                                <StackPanel x:Name="WeatherResults" Margin="0,6,0,0"/>
+                            </StackPanel>
+
+                            <TextBlock x:Name="WeatherNote" FontSize="11" Margin="4,8,4,0" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 업데이트 뒤 "새로운 기능" -->
+                    <StackPanel x:Name="WhatsNewLayer" Width="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Opacity="0" Visibility="Collapsed">
+                        <StackPanel x:Name="WhatsNewBody" Margin="16,12,16,14">
+                            <Grid Height="30">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconBtn}" Content="&#xE72B;" FontSize="12" Width="28" Height="28" Margin="0"
+                                            Click="WhatsNewClose_Click" ToolTip="닫기" AutomationProperties.Name="새로운 기능 닫기"/>
+                                    <TextBlock Text="새로운 기능" FontSize="14" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock x:Name="WhatsNewSub" FontSize="11" Margin="9,1,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource AccentBrush}"/>
+                                </StackPanel>
+                            </Grid>
+                            <ScrollViewer x:Name="WhatsNewScroll" MaxHeight="300" Margin="0,6,0,0" Focusable="False"
+                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="WhatsNewItems"/>
+                            </ScrollViewer>
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Style="{StaticResource ChipBtn}" Content="릴리스 페이지에서 보기" Margin="0" Click="WhatsNewPage_Click"
+                                        AutomationProperties.Name="릴리스 페이지 열기"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </StackPanel>
                     <!-- 화면 캡처 미리보기 -->
                     <Grid x:Name="CaptureLayer" Width="380" Height="132" HorizontalAlignment="Center" VerticalAlignment="Center"
                           Opacity="0" Visibility="Collapsed">

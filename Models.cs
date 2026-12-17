@@ -111,6 +111,22 @@ public class AppSettings
     public bool AutoUpdate { get; set; } = true;
     /// <summary>마지막으로 업데이트를 확인한 때 (하루에 한 번 이상 확인하려고 기억해 둔다).</summary>
     public DateTime? LastUpdateCheck { get; set; }
+    /// <summary>"새로운 기능" 안내를 마지막으로 보여 준 버전 (업데이트 뒤 한 번만 보여 주려고).</summary>
+    public string? LastSeenVersion { get; set; }
+
+    /// <summary>한/영 키나 Caps Lock을 누르면 섬에 지금 입력 상태를 띄울지.</summary>
+    public bool InputToasts { get; set; } = true;
+    /// <summary>USB·외장 디스크를 꽂거나 뺄 때 섬에 알릴지.</summary>
+    public bool DriveToasts { get; set; } = true;
+    /// <summary>섬을 띄울 모니터: Primary(주 모니터), Mouse(마우스가 있는 모니터), 또는 모니터 장치 이름(\\.\DISPLAY2).</summary>
+    public string Monitor { get; set; } = "Primary";
+
+    /// <summary>접힌 섬에 날씨(아이콘 + 기온)를 보여 줄지.</summary>
+    public bool ShowWeather { get; set; } = true;
+    /// <summary>날씨를 볼 곳 (도시 이름과 좌표). 비어 있으면 날씨 화면에서 고르게 한다.</summary>
+    public string? WeatherPlace { get; set; }
+    public double? WeatherLat { get; set; }
+    public double? WeatherLon { get; set; }
 }
 
 public static class Json

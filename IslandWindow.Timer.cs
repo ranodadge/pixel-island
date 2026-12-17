@@ -50,7 +50,14 @@ public partial class IslandWindow
         clipOpen = which == "clip";
         launchOpen = which == "launch";
         historyOpen = which == "history";
+        notesOpen = which == "notes";
+        drivesOpen = which == "drives";
+        weatherOpen = which == "weather";
+        whatsNewOpen = which == "whatsnew";
         if (historyOpen) RenderHistory();
+        if (notesOpen) RenderNotes();
+        if (drivesOpen) RefreshDrives();
+        if (weatherOpen) OpenWeather();
         showControl = expanded = true;
         if (launchOpen) RenderLaunch();
         if (timerOpen) RenderTimer();
@@ -65,8 +72,11 @@ public partial class IslandWindow
             launchClosedAt = Now;
             if (LaunchInput.IsKeyboardFocusWithin) SetInputMode(false);
         }
-        timerOpen = shelfOpen = clipOpen = launchOpen = historyOpen = false;
+        if ((notesOpen && NotesInput.IsKeyboardFocusWithin) || (weatherOpen && WeatherInput.IsKeyboardFocusWithin)) SetInputMode(false);
+        timerOpen = shelfOpen = clipOpen = launchOpen = historyOpen = notesOpen = drivesOpen = weatherOpen = whatsNewOpen = false;
     }
+
+    bool AnyToolOpen => timerOpen || shelfOpen || clipOpen || launchOpen || historyOpen || notesOpen || drivesOpen || weatherOpen || whatsNewOpen;
 
     // ───────────────────────── 동작 ─────────────────────────
 
@@ -315,5 +325,9 @@ public partial class IslandWindow
         if (ClipLayer.Visibility == Visibility.Visible && ClipBody.DesiredSize.Height > 0) clipHeight = Math.Clamp(ClipBody.DesiredSize.Height, 120, 380);
         if (LaunchLayer.Visibility == Visibility.Visible && LaunchBody.DesiredSize.Height > 0) launchHeight = Math.Clamp(LaunchBody.DesiredSize.Height, 160, 400);
         if (HistoryLayer.Visibility == Visibility.Visible && HistoryBody.DesiredSize.Height > 0) historyHeight = Math.Clamp(HistoryBody.DesiredSize.Height, 120, 420);
+        if (NotesLayer.Visibility == Visibility.Visible && NotesBody.DesiredSize.Height > 0) notesHeight = Math.Clamp(NotesBody.DesiredSize.Height, 140, 420);
+        if (DrivesLayer.Visibility == Visibility.Visible && DrivesBody.DesiredSize.Height > 0) drivesHeight = Math.Clamp(DrivesBody.DesiredSize.Height, 120, 420);
+        if (WeatherLayer.Visibility == Visibility.Visible && WeatherBody.DesiredSize.Height > 0) weatherHeight = Math.Clamp(WeatherBody.DesiredSize.Height, 140, 440);
+        if (WhatsNewLayer.Visibility == Visibility.Visible && WhatsNewBody.DesiredSize.Height > 0) whatsNewHeight = Math.Clamp(WhatsNewBody.DesiredSize.Height, 120, 420);
     }
 }

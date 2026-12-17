@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace DynamicIsland;
 
@@ -44,6 +45,9 @@ public sealed class CharacterStage : FrameworkElement
     public Rect PillRect;
     public double PillRadius, InsetL, InsetR;
     public bool Inside, ActorsVisible = true, MusicPlaying;
+
+    /// <summary>비가 오면 캐릭터마다 작은 도트 우산을 씌운다 (날씨에서 정한다).</summary>
+    public bool Raining { get; set; }
     public float[] Levels = new float[8];
     public Brush EmoteBrush = Brushes.White;
 
@@ -335,6 +339,7 @@ public sealed class CharacterStage : FrameworkElement
             dc.PushTransform(tf);
             dc.DrawImage(a.Sprite.Frames[frame % a.Sprite.Frames.Length], new Rect(-w / 2, -h + a.Sprite.BottomPad * ps, w, h));
             dc.Pop();
+            if (Raining) DrawUmbrella(dc, a, ps);
         }
 
         if (Inside) dc.Pop();
@@ -354,6 +359,65 @@ public sealed class CharacterStage : FrameworkElement
             dc.DrawGeometry(EmoteBrush, null, geo);
             dc.Pop();
         }
+        dc.Pop();
+    }
+
+    // 우산 (도트 10×8): 위 네 줄은 덮개, 아래는 손잡이. 0 = 빈칸, 1 = 덮개, 2 = 덮개 무늬, 3 = 손잡이
+    static readonly string[] UmbrellaRows =
+    {
+        "...1111...",
+        ".11211211.",
+        "1112112111",
+        "1.1.33.1.1",
+        "....3.....",
+        "....3.....",
+        "....3.3...",
+        ".....3....",
+    };
+
+    static BitmapSource? umbrella;
+
+    static BitmapSource Umbrella()
+    {
+        if (umbrella != null) return umbrella;
+        int w = UmbrellaRows[0].Length, h = UmbrellaRows.Length;
+        var px = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                Color? c = UmbrellaRows[y][x] switch
+                {
+                    '1' => Color.FromRgb(0xFF, 0x5A, 0x6E),
+                    '2' => Color.FromRgb(0xFF, 0xF4, 0xF6),
+                    '3' => Color.FromRgb(0x6B, 0x4A, 0x3A),
+                    _ => null,
+                };
+                if (c is not Color v) continue;
+                int o = (y * w + x) * 4;
+                px[o] = v.B; px[o + 1] = v.G; px[o + 2] = v.R; px[o + 3] = 255;
+            }
+        umbrella = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, w * 4);
+        umbrella.Freeze();
+        return umbrella;
+    }
+
+    /// <summary>캐릭터 머리 위에 우산을 든 것처럼 그린다. 걸을 때는 살짝 흔들린다.</summary>
+    void DrawUmbrella(DrawingContext dc, Actor a, double ps)
+    {
+        var bmp = Umbrella();
+        double us = Math.Max(1, ps * 0.9);
+        double w = bmp.PixelWidth * us, h = bmp.PixelHeight * us;
+        var b = Bounds(a);
+        double top = b.Top - h * 0.55;
+        if (Inside) top = Math.Max(PillRect.Top + 1, top); // 섬 안 테마에서는 섬 위쪽 가장자리에 걸치게
+        double sway = (a.State is St.Walk or St.ChaseBall or St.ChaseFriend ? Math.Sin(a.Anim * 7 * Math.PI) * 4 : Math.Sin(time * 1.6 + a.Phase) * 2) * a.Facing;
+        var m = Matrix.Identity;
+        m.RotateAt(sway, w / 2, h);
+        m.Translate(a.X - w / 2 + a.Facing * w * 0.12, top);
+        var tf = new MatrixTransform(m);
+        tf.Freeze();
+        dc.PushTransform(tf);
+        dc.DrawImage(bmp, new Rect(0, 0, w, h));
         dc.Pop();
     }
 

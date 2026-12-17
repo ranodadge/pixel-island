@@ -10,7 +10,11 @@ namespace DynamicIsland;
 /// <param name="Seconds">이 알림만 따로 오래 보여 줄 때 (예: 타이머 끝). 없으면 설정값.</param>
 /// <param name="OpenPath">누르면 열 파일 (다운로드 완료 알림 등). 끌어서 다른 창으로 옮길 수도 있다.</param>
 /// <param name="AppId">알림을 보낸 앱의 실행 ID (알림 기록에서 눌러 그 앱을 열 때).</param>
-public record IslandNotification(string App, string Title, string Body, ImageSource? Icon, double? Seconds = null, string? OpenPath = null, string? AppId = null);
+public record IslandNotification(string App, string Title, string Body, ImageSource? Icon, double? Seconds = null, string? OpenPath = null, string? AppId = null)
+{
+    /// <summary>눌렀을 때 할 일 (예: "새로운 기능" 화면 열기, 드라이브 화면 열기).</summary>
+    public Action? OnClick { get; init; }
+}
 
 /// <summary>윈도우 알림 센터에 새로 들어온 토스트를 읽어 온다. 사용자가 알림 접근을 허용해야 동작한다.</summary>
 public sealed class NotificationService

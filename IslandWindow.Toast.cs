@@ -89,9 +89,14 @@ public partial class IslandWindow
         ShowToast(glyph, "", text, null, value, 1.6);
     }
 
-    void ShowToast(string glyph, string title, string value, Brush? glyphBrush = null, double? meter = null, double seconds = 2.6)
+
+    void ShowToast(string glyph, string title, string value, Brush? glyphBrush = null, double? meter = null, double seconds = 2.6, double minWidth = 200)
     {
         ToastGlyph.Text = glyph;
+        // 아이콘 글꼴의 그림 문자(E000~F8FF)가 아니면 "한", "A"처럼 보통 글자로 굵게 보여 준다
+        bool icon = glyph.Length > 0 && glyph[0] >= '\uE000' && glyph[0] <= '\uF8FF';
+        ToastGlyph.FontFamily = icon ? IconFont : FontFamily;
+        ToastGlyph.FontWeight = icon ? FontWeights.Normal : FontWeights.Bold;
         if (glyphBrush != null) ToastGlyph.Foreground = glyphBrush;
         else ToastGlyph.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextBrush");
         ToastTitle.Text = title;
@@ -115,7 +120,7 @@ public partial class IslandWindow
             probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var probeValue = new System.Windows.Controls.TextBlock { Text = value, FontSize = 12, FontFamily = FontFamily };
             probeValue.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            toastWidth = Math.Clamp(probe.DesiredSize.Width + probeValue.DesiredSize.Width + 76, 200, 380);
+            toastWidth = Math.Clamp(probe.DesiredSize.Width + probeValue.DesiredSize.Width + 76, minWidth, 380);
         }
         toastLeft = seconds;
     }

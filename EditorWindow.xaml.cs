@@ -380,6 +380,15 @@ public partial class EditorWindow : Window
             () => s.PowerSaving, v => s.PowerSaving = v);
         Hint("섬과 캐릭터를 화면 주사율에 맞춰 Mac처럼 매끄럽게 그려요. 절약을 고르면 접혀 있을 때 캐릭터·장식을 느긋하게 그려 CPU와 배터리를 덜 써요. " +
              "펼치고 접히는 움직임은 어느 쪽이든 항상 부드럽게 그려요.");
+        var monitors = Native.Monitors();
+        var monitorOptions = new List<(string, string)> { ("Primary", "주 모니터"), ("Mouse", "마우스 따라가기") };
+        for (int i = 0; i < monitors.Count; i++)
+            monitorOptions.Add((monitors[i].Name, $"모니터 {i + 1} ({monitors[i].Width}×{monitors[i].Height}{(monitors[i].Primary ? ", 주" : "")})"));
+        string currentMonitor = monitorOptions.Any(o => o.Item1 == s.Monitor) ? s.Monitor : "Primary";
+        ChipsRow("띄울 모니터", monitorOptions.ToArray(), () => currentMonitor, v => s.Monitor = v);
+        Hint(monitors.Count > 1
+            ? "섬을 어느 모니터 위쪽에 띄울지 골라요. '마우스 따라가기'는 섬이 접혀 있을 때 마우스가 있는 모니터로 옮겨 가요. 고른 모니터를 빼면 주 모니터로 돌아와요."
+            : "지금은 모니터가 하나예요. 모니터를 더 연결하면 섬을 띄울 모니터를 고르거나 마우스를 따라가게 할 수 있어요.");
 
         Header("업데이트");
         Row("현재 버전", new TextBlock { Text = Updater.CurrentText });
@@ -388,6 +397,7 @@ public partial class EditorWindow : Window
         updateButtons.Children.Add(SmallButton("지금 확인", () => _ = Updater.CheckAsync(false)));
         if (Updater.Available is { } available)
             updateButtons.Children.Add(SmallButton($"v{available.Version.ToString(3)} 설치하기", () => _ = Updater.CheckAsync(true)));
+        updateButtons.Children.Add(SmallButton("새로운 기능 보기", () => island.ShowWhatsNew(15)));
         updateButtons.Children.Add(SmallButton("릴리스 페이지", () =>
         {
             try { Process.Start(new ProcessStartInfo(Updater.ReleasesPage) { UseShellExecute = true }); } catch { }
@@ -423,10 +433,16 @@ public partial class EditorWindow : Window
         CheckRow("CPU·메모리 사용량", () => s.ShowStats, v => s.ShowStats = v);
         CheckRow("배터리 잔량", () => s.ShowBattery, v => s.ShowBattery = v);
         CheckRow("인터넷 속도", () => s.ShowNetwork, v => s.ShowNetwork = v);
+        CheckRow("날씨", () => s.ShowWeather, v => s.ShowWeather = v);
         Hint("접혀 있는 섬에 시계와 함께 보여요(음악이 나올 때는 음악 정보가 대신 나와요). 배터리는 노트북처럼 배터리가 있는 기기에서만 표시돼요. " +
-             "펼친 제어 센터에서는 더 자세한 게이지로 볼 수 있어요. 인터넷 속도는 초당 내려받기(↓)·올리기(↑) 양이에요(K = KB, M = MB).");
+             "펼친 제어 센터에서는 더 자세한 게이지로 볼 수 있어요. 인터넷 속도는 초당 내려받기(↓)·올리기(↑) 양이에요(K = KB, M = MB). " +
+             "날씨는 제어 센터 → 날씨에서 지역을 고르면 기온이 나와요. 날씨는 무료 날씨 서비스 Open-Meteo에서 받고, 고른 지역의 대략적인 좌표만 보내요. 비가 오면 캐릭터가 우산을 써요.");
 
         Header("섬 기능");
+        CheckRow("한/영·Caps Lock 표시", () => s.InputToasts, v => s.InputToasts = v);
+        Hint("한/영 키나 Caps Lock을 누르면 지금 입력 상태(한 / A)를 섬에 잠깐 보여 줘요. 그 두 키를 눌렀다는 것만 알아채고, 다른 키 입력은 보거나 기록하지 않아요.");
+        CheckRow("USB·외장 디스크 알림", () => s.DriveToasts, v => s.DriveToasts = v);
+        Hint("USB 메모리나 외장 디스크를 꽂으면 이름과 남은 공간을 알려 줘요. 제어 센터 → 드라이브에서 열거나 안전하게 꺼낼 수 있어요.");
         CheckRow("충전·블루투스 연결 알림", () => s.DeviceToasts, v => s.DeviceToasts = v);
         Hint("충전기를 꽂거나 빼면, 블루투스 이어폰·키보드 등이 연결되거나 끊기면 섬이 잠깐 늘어나 알려 줘요. " +
              "배터리 잔량을 윈도우에 알려 주는 기기는 잔량도 함께 보여요(제어 센터의 블루투스 칸에도 나와요).");

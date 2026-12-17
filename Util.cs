@@ -119,13 +119,66 @@ public static class Native
     public const int GWL_EXSTYLE = -20;
     public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
-    public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10;
+    public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct MONITORINFOEX
+    {
+        public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT { public int X, Y; }
+
+    /// <summary>모니터 하나 (실제 화소 단위 영역).</summary>
+    public sealed record Monitor(IntPtr Handle, string Name, bool Primary, RECT Bounds)
+    {
+        public int Width => Bounds.Right - Bounds.Left;
+        public int Height => Bounds.Bottom - Bounds.Top;
+    }
+
+    delegate bool MonitorEnumProc(IntPtr monitor, IntPtr dc, ref RECT rect, IntPtr data);
+
+    [DllImport("user32.dll")]
+    static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")]
+    static extern bool GetMonitorInfoEx(IntPtr monitor, ref MONITORINFOEX info);
+
+    [DllImport("shcore.dll")]
+    static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorPos(out POINT p);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+
+    public static List<Monitor> Monitors()
+    {
+        var list = new List<Monitor>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr _, ref RECT _, IntPtr _) =>
+        {
+            var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+            if (GetMonitorInfoEx(h, ref info)) list.Add(new Monitor(h, info.szDevice, (info.dwFlags & 1) != 0, info.rcMonitor));
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    /// <summary>모니터의 배율(DPI). 100%면 96.</summary>
+    public static uint MonitorDpi(IntPtr monitor)
+    {
+        try { return monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0, out uint x, out _) == 0 && x > 0 ? x : 96; }
+        catch { return 96; }
+    }
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);
@@ -157,8 +210,8 @@ public static class Native
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
 
-    /// <summary>주 모니터를 정확히 덮는 창(게임·동영상 전체 화면)이 앞에 있는지.</summary>
-    public static bool IsFullscreenAppActive(IntPtr self)
+    /// <summary>섬이 있는 모니터(없으면 주 모니터)를 정확히 덮는 창(게임·동영상 전체 화면)이 앞에 있는지.</summary>
+    public static bool IsFullscreenAppActive(IntPtr self, IntPtr islandMonitor = default)
     {
         var h = GetForegroundWindow();
         if (h == IntPtr.Zero || h == self) return false;
@@ -168,9 +221,10 @@ public static class Native
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "XamlExplorerHostIslandWindow") return false;
         if (!GetWindowRect(h, out var r)) return false;
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref info)) return false;
+        var monitor = MonitorFromWindow(h, 2);
+        if (!GetMonitorInfo(monitor, ref info)) return false;
         var m = info.rcMonitor;
-        bool primary = (info.dwFlags & 1) != 0;
-        return primary && r.Left == m.Left && r.Top == m.Top && r.Right == m.Right && r.Bottom == m.Bottom;
+        bool same = islandMonitor != IntPtr.Zero ? monitor == islandMonitor : (info.dwFlags & 1) != 0;
+        return same && r.Left == m.Left && r.Top == m.Top && r.Right == m.Right && r.Bottom == m.Bottom;
     }
 }

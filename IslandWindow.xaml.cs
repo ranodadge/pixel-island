@@ -13,7 +13,7 @@ namespace DynamicIsland;
 
 public partial class IslandWindow : Window
 {
-    enum Mode { CompactIdle, CompactMedia, Media, Control, List, Calendar, Timer, Shelf, Clip, Launch, History, Capture, Toast, Unlock, Notif }
+    enum Mode { CompactIdle, CompactMedia, Media, Control, List, Calendar, Timer, Shelf, Clip, Launch, History, Notes, Drives, Weather, WhatsNew, Capture, Toast, Unlock, Notif }
 
     const double UnlockSeconds = 2.4;
 
@@ -76,7 +76,10 @@ public partial class IslandWindow : Window
         system.Changed += UpdateControl;
         notifications.Received += n =>
         {
-            if (ThemeStore.Settings.ShowNotifications) Enqueue(n);
+            if (!ThemeStore.Settings.ShowNotifications) return;
+            // 윈도우 "방해 금지"가 켜져 있으면 섬도 띄우지 않고 알림 기록에만 남긴다
+            if (dndOn) RememberNotification(n);
+            else Enqueue(n);
         };
 
         PillHost.MouseEnter += (_, _) => hover = true;
@@ -84,6 +87,12 @@ public partial class IslandWindow : Window
         PillHost.MouseLeftButtonDown += (_, e) =>
         {
             if (captureLeft > 0) return;          // 캡처 미리보기는 자기 버튼으로 다룬다
+            if (current?.OnClick is Action click) // 눌러서 화면을 여는 알림 (새로운 기능, USB 연결 등)
+            {
+                notifLeft = 0;
+                click();
+                return;
+            }
             if (current?.OpenPath != null)        // 파일 알림(다운로드): 누르면 열고, 끌면 옮긴다
             {
                 notifPress = e.GetPosition(this);
@@ -131,7 +140,7 @@ public partial class IslandWindow : Window
         // 섬 위에서 휠을 굴리면 볼륨 조절
         PillHost.MouseWheel += (_, e) =>
         {
-            if (current != null || listPage != ListPage.None || calendarOpen || timerOpen || shelfOpen || clipOpen || launchOpen || historyOpen || captureLeft > 0) return;
+            if (current != null || listPage != ListPage.None || calendarOpen || AnyToolOpen || captureLeft > 0) return;
             system.SetVolume(system.Volume + e.Delta / 120.0 * 0.02);
             showControl = expanded = true;
             UpdateControl();
@@ -163,6 +172,11 @@ public partial class IslandWindow : Window
         UpdateShelfTile();
         StartDeviceEvents();
         StartInternetWatch();
+        StartInputIndicator();
+        StartDrives();
+        StartWeather();
+        NotesStore.Load();
+        RenderNoteChip();
         Closed += (_, _) => StopDeviceEvents();
 
         idleTimer.Tick += OnFrame;
@@ -183,16 +197,43 @@ public partial class IslandWindow : Window
         Reposition();
     }
 
+    /// <summary>섬을 고른 모니터의 위쪽 가운데에 붙인다 (모니터마다 배율이 달라도 맞도록 실제 화소 단위로 놓는다).</summary>
     void Reposition()
     {
-        double x = (SystemParameters.PrimaryScreenWidth - Width) / 2;
-        if (Math.Abs(Left - x) > 0.5) Left = x;
-        if (Math.Abs(Top) > 0.5) Top = 0;
+        if (hwnd == IntPtr.Zero) return;
+        var mon = TargetMonitor();
+        var m = mon.Bounds;
+        uint dpi = Native.MonitorDpi(mon.Handle);
+        int w = (int)Math.Round(Width * dpi / 96.0);
+        int x = m.Left + (m.Right - m.Left - w) / 2, y = m.Top;
+        if (Native.GetWindowRect(hwnd, out var r) && r.Left == x && r.Top == y) return;
+        Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOZORDER);
     }
+
+    /// <summary>설정에 따라 섬을 띄울 모니터: 주 모니터, 마우스가 있는 모니터, 또는 고른 모니터 (없어졌으면 주 모니터).</summary>
+    Native.Monitor TargetMonitor()
+    {
+        var all = Native.Monitors();
+        string pick = ThemeStore.Settings.Monitor;
+        Native.Monitor? found = null;
+        if (pick == "Mouse")
+        {
+            // 섬을 쓰는 중에는 따라가지 않는다 (펼쳐 둔 채 다른 모니터로 마우스를 옮겨도 섬이 도망가지 않게)
+            if (expanded || hover || inputMode || current != null || peek > 0) found = all.FirstOrDefault(x => x.Handle == lastMonitor);
+            else if (Native.GetCursorPos(out var p)) found = all.FirstOrDefault(x => x.Handle == Native.MonitorFromPoint(p, 2));
+        }
+        else if (pick != "Primary") found = all.FirstOrDefault(x => x.Name == pick);
+        found ??= all.FirstOrDefault(x => x.Primary) ?? all.FirstOrDefault();
+        var result = found ?? new Native.Monitor(IntPtr.Zero, "", true, new Native.RECT { Right = (int)SystemParameters.PrimaryScreenWidth, Bottom = (int)SystemParameters.PrimaryScreenHeight });
+        lastMonitor = result.Handle;
+        return result;
+    }
+
+    IntPtr lastMonitor;
 
     void Housekeeping()
     {
-        bool hide = ThemeStore.Settings.HideOnFullscreen && Native.IsFullscreenAppActive(hwnd);
+        bool hide = ThemeStore.Settings.HideOnFullscreen && Native.IsFullscreenAppActive(hwnd, lastMonitor);
         if (hide && IsVisible) Hide();
         else if (!hide && !IsVisible) Show();
         if (privacyShown != ThemeStore.Settings.PrivacyIndicators)
@@ -200,6 +241,7 @@ public partial class IslandWindow : Window
             privacyShown = ThemeStore.Settings.PrivacyIndicators;
             UpdatePrivacyDots();
         }
+        CheckDrives();
         if (!IsVisible) return;
         Reposition();
         Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
@@ -210,6 +252,11 @@ public partial class IslandWindow : Window
     public void ApplyTheme(Theme t)
     {
         theme = t;
+        if (IsLoaded) // "날씨 표시" 설정이 바뀌었을 수 있다
+        {
+            RenderWeatherChip();
+            if (ThemeStore.Settings.ShowWeather && weather == null && HasWeatherPlace) _ = LoadWeather();
+        }
         var bg = Util.ParseColor(t.Background, Colors.Black);
         Pill.Background = t.UseGradient
             ? new LinearGradientBrush(bg, Util.ParseColor(t.Background2, bg), new Point(0, 0), new Point(1, 1))
@@ -299,7 +346,18 @@ public partial class IslandWindow : Window
 
     bool HasMedia => media.HasSession && media.Title.Length > 0;
 
-    double ControlHeight => 244 + (system.BrightnessAvailable ? 38 : 0) + (HasMedia ? 44 : 0); // 앱 바로가기 줄 포함
+    double controlHeight = 360;
+
+    /// <summary>제어 센터 높이: 보이는 동안에는 실제 내용 높이를 재고, 숨어 있으면 마지막으로 잰 값.</summary>
+    double ControlHeight
+    {
+        get
+        {
+            if (ControlLayer.Visibility == Visibility.Visible && ControlBody.DesiredSize.Height > 0)
+                controlHeight = Math.Clamp(ControlBody.DesiredSize.Height, 200, 470);
+            return controlHeight;
+        }
+    }
 
     void OpenControl_Click(object sender, RoutedEventArgs e) => showControl = true;
     void BackToMusic_Click(object sender, RoutedEventArgs e) => showControl = peekControl = false;
@@ -573,7 +631,8 @@ public partial class IslandWindow : Window
             : unlockLeft > 0 ? Mode.Unlock
             : captureLeft > 0 && !DragHovering ? Mode.Capture
             : open ? (!control ? Mode.Media : listPage != ListPage.None ? Mode.List : calendarOpen ? Mode.Calendar
-                      : timerOpen ? Mode.Timer : shelfOpen ? Mode.Shelf : clipOpen ? Mode.Clip : launchOpen ? Mode.Launch : historyOpen ? Mode.History : Mode.Control)
+                      : timerOpen ? Mode.Timer : shelfOpen ? Mode.Shelf : clipOpen ? Mode.Clip : launchOpen ? Mode.Launch : historyOpen ? Mode.History
+                      : notesOpen ? Mode.Notes : drivesOpen ? Mode.Drives : weatherOpen ? Mode.Weather : whatsNewOpen ? Mode.WhatsNew : Mode.Control)
             : toastLeft > 0 ? Mode.Toast
             : hasMedia ? Mode.CompactMedia : Mode.CompactIdle;
 
@@ -583,6 +642,7 @@ public partial class IslandWindow : Window
             {
                 controlRefresh = 0;
                 UpdateControl();
+                UpdateQuickTiles();
             }
             mode = m;
             layoutDirty = false;
@@ -592,16 +652,16 @@ public partial class IslandWindow : Window
         TickStats(dt);
         if (m == Mode.List) TickList(dt);
         if (m == Mode.Calendar) UpdateCalendarHeight();
-        if (m is Mode.Timer or Mode.Shelf or Mode.Clip or Mode.Launch or Mode.History) UpdateToolHeights();
+        if (m is Mode.Timer or Mode.Shelf or Mode.Clip or Mode.Launch or Mode.History or Mode.Notes or Mode.Drives or Mode.Weather or Mode.WhatsNew) UpdateToolHeights();
         TickLyrics();
 
         // 기본 상태의 폭은 내용(시계 + 리소스 + 배터리)에 맞춘다. "섬 안" 모드는 캐릭터가 놀 자리를 더 준다.
         double idleContent = IdleRow.DesiredSize.Width;
         double inset = PrivacyInset;
-        double idleWidth = Math.Clamp(idleContent + 30 + inset, 110, 430);
+        double idleWidth = Math.Clamp(idleContent + 30 + inset, 110, 520);
         (double w, double h) = m switch
         {
-            Mode.CompactIdle => inside ? (Math.Min(idleWidth + 96, 420), 36.0) : (idleWidth, 34.0),
+            Mode.CompactIdle => inside ? (Math.Min(idleWidth + 96, 520), 36.0) : (idleWidth, 34.0),
             Mode.CompactMedia => inside ? (250.0 + inset + MediaTimerWidth, 36.0) : (220.0 + inset + MediaTimerWidth, 36.0),
             Mode.Media => (380.0, MediaHeight),
             Mode.Timer => (380.0, timerHeight),
@@ -609,6 +669,10 @@ public partial class IslandWindow : Window
             Mode.Clip => (380.0, clipHeight),
             Mode.Launch => (380.0, launchHeight),
             Mode.History => (380.0, historyHeight),
+            Mode.Notes => (380.0, notesHeight),
+            Mode.Drives => (380.0, drivesHeight),
+            Mode.Weather => (380.0, weatherHeight),
+            Mode.WhatsNew => (380.0, whatsNewHeight),
             Mode.Capture => (380.0, 132.0),
             Mode.Toast => (toastWidth, 40.0),
             Mode.Control => (380.0, ControlHeight),
@@ -648,6 +712,10 @@ public partial class IslandWindow : Window
         Transition(ClipLayer, m == Mode.Clip, dt);
         Transition(LaunchLayer, m == Mode.Launch, dt);
         Transition(HistoryLayer, m == Mode.History, dt);
+        Transition(NotesLayer, m == Mode.Notes, dt);
+        Transition(DrivesLayer, m == Mode.Drives, dt);
+        Transition(WeatherLayer, m == Mode.Weather, dt);
+        Transition(WhatsNewLayer, m == Mode.WhatsNew, dt);
         Transition(CaptureLayer, m == Mode.Capture, dt);
         Transition(ToastLayer, m == Mode.Toast, dt, true);
         PrivacyDots.Opacity = CompactLayer.Opacity;
@@ -674,6 +742,7 @@ public partial class IslandWindow : Window
             {
                 controlRefresh = 3;
                 _ = system.RefreshAsync();
+                UpdateQuickTiles();
             }
         }
 

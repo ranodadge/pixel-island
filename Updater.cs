@@ -96,6 +96,7 @@ public static class Updater
 
             SetStatus($"v{latest.Version.ToString(3)} 내려받는 중…");
             string setup = await DownloadAsync(latest);
+            try { File.WriteAllText(Path.Combine(ThemeStore.Root, "release-notes.md"), $"v{latest.Version.ToString(3)}\n{latest.Notes}"); } catch { }
             SetStatus($"v{latest.Version.ToString(3)} 설치 중…");
             Installing?.Invoke(latest);
             await Task.Delay(TimeSpan.FromSeconds(2.5)); // "업데이트 중" 알림이 보이도록
@@ -115,6 +116,31 @@ public static class Updater
             return null;
         }
         finally { Interlocked.Exchange(ref busy, 0); }
+    }
+
+    /// <summary>그 버전의 릴리스 메모(마크다운). 업데이트 전에 받아 둔 것이 있으면 그것을, 없으면 GitHub에서 받는다.</summary>
+    public static async Task<string?> NotesAsync(Version version)
+    {
+        string saved = Path.Combine(ThemeStore.Root, "release-notes.md");
+        try
+        {
+            if (File.Exists(saved))
+            {
+                var lines = await File.ReadAllLinesAsync(saved);
+                if (lines.Length > 0 && lines[0] == "v" + version.ToString(3)) return string.Join("\n", lines.Skip(1));
+            }
+        }
+        catch { }
+        try
+        {
+            using var response = await http.GetAsync($"https://api.github.com/repos/{Repo}/releases/tags/v{version.ToString(3)}");
+            if (!response.IsSuccessStatusCode) return null;
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            string body = doc.RootElement.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
+            try { await File.WriteAllTextAsync(saved, $"v{version.ToString(3)}\n{body}"); } catch { }
+            return body;
+        }
+        catch (Exception ex) { App.Log(ex); return null; }
     }
 
     static async Task<Release?> FetchLatestAsync()
